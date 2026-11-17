@@ -3,7 +3,8 @@
 WF requires Git and a working tree with an existing HEAD commit for every
 project command, including status and backlog. A missing/broken repository or
 initial commit stops before project changes; WF never initializes Git or commits
-automatically to satisfy this prerequisite. No remote is required.
+automatically to satisfy this prerequisite. No remote is required for the local
+tracker; GitHub-backed task operations require GitHub access.
 
 WF v2 runs a small task lightly and a risky or multi-layer feature fully.
 It keeps local execution safe, leaves remote actions behind consent boundaries,
@@ -42,10 +43,37 @@ and stubs are removed before final verify/review. Check later cleans only
 registered artifact scratch files and archives the brief PROTOTYPE.md with the
 verdict and cleanup outcomes. Logic prototypes use project tooling without a route.
 
+## Task tracker
+
+GitHub projects use their own repository Issues; other projects retain the
+local backlog. `$wf #25` and `$wf run #25` use the Issue number on GitHub.
+`.wf-tracker.json` records repository binding and migration provenance. Ordinary
+status is read-only; a GitHub error never switches to a second local tracker.
+
+Keep reading `docs/BACKLOG.md` for one local Open/Done overview, with links,
+priorities, dependencies and refresh time. WF regenerates it after task changes;
+use `$wf backlog refresh` after editing Issues on the website. Do not edit the
+generated rows or include this view in automatic code commits. The last view
+remains readable offline, but task operations require live access.
+
+Use `$wf backlog migrate` for an explicitly approved existing backlog migration.
+It imports Open tasks only, preserves a mapping from old numbers to Issues and
+historic completion proofs for dependencies, and leaves old reports untouched.
+It waits for active local tasks to finish. An existing GitHub backlog is never
+silently dropped or imported again from its generated view.
+
+After local integration the Issue stays open with `wf:awaiting-push`. Submit
+validates the exact task evidence and remote target ancestry before closing it.
+A failed push cannot close an Issue, and a failed closure can be resumed without
+another commit. This does not grant automatic push for other projects.
+See `_shared/tracker-adapter-contract.md` for ownership, recovery and identity.
+The helper uses Python's standard library and existing GitHub authorization
+(`GITHUB_TOKEN`/`GH_TOKEN` or Git credential helper); it never saves tokens.
+
 ## Independent tasks and capacity
 
 New tasks use one private branch and linked worktree each; the primary checkout
-owns the canonical backlog. Multiple chats may edit overlapping paths without
+owns tracker binding, journals and the local overview. Multiple chats may edit overlapping paths without
 sharing files or index. Read `_shared/multi-task-contract.md` for ownership,
 row-scoped freshness, integration recovery and legacy compatibility. Existing
 unregistered Git tasks stay where they are; directories without Git are unsupported.
@@ -83,7 +111,8 @@ operations retain their stop/recovery rules. See `_shared/consent-policy.md`.
   repository `.gitignore` takes priority. Read only on explicit request and
   never scan it in ordinary WF commands. Explicit submit and PR commands may
   read only the selected task reports under the archive contract.
-- `docs/BACKLOG.md`: the local idea and work tracker. Start item `#25` with
+- `docs/BACKLOG.md`: an editable tracker for non-GitHub projects; a generated
+  Open/Done overview of Issues for GitHub projects. Start item `#25` with
   `$wf #25`, or start and continue it with `$wf run #25`; WF checks recorded
   dependencies before creating or resuming its feature artifact. The runner continues through checks and local integration in
   the configured target branch unless a decision, consent boundary or blocker

@@ -16,6 +16,14 @@ Use repository-relative paths in project artifacts and package-relative paths in
 - Skill-local references live in `<skill>/references/`.
 - Cross-skill references should point to `_shared/` unless the content is genuinely phase-specific.
 
+## GitHub tracker paths
+
+The hub owns `.wf-tracker.json` (portable binding and migration provenance) and
+its generated `docs/BACKLOG.md`; resolve them through `tracker-adapter-contract.md`.
+Existing archive keys and `Source backlog` identity remain legacy even if an
+Issue has the same number. Use the exact recorded mapping and historic Git
+source for old Done lookup, never a newly numbered issue or archive scan.
+
 ## Project paths
 
 - Feature artifacts: `.gwf/artifacts/<directory-key>/`.

@@ -7,6 +7,17 @@ with an existing HEAD commit under `phase-lifecycle.md`. Run its read-only
 project preflight before identity resolution; a non-Git directory is unsupported,
 not a reason to fall back to legacy execution.
 
+## Tracker branch
+
+Resolve `tracker-adapter-contract.md` first. This contract's canonical backlog
+rows, CAS writes, Done projections and backlog commit receipts apply to the
+LOCAL backend. For GitHub use repository/issue identity and live issue
+fingerprints; `docs/BACKLOG.md` is a generated view, never an integration input.
+The hub still owns tracker binding, local archives and journals; the common Git
+directory still owns registry and locks. A locally closed GitHub task can await
+push while its Issue remains open; submit may resume publication for that exact
+archived run. Legacy registered records remain in their old namespace.
+
 ## Canonical state and resolution
 
 The **hub** is the explicitly initialized primary checkout, not whichever chat
@@ -163,7 +174,9 @@ outgoing commits to the same-named configured remote branch, and push only after
 validating every outgoing commit is within the user's publication authorization.
 Explicit task submit authorizes its WF-proven integrated commits; unknown or
 unrelated unpublished commits require explicit approval of that exact list.
-No outgoing commits is a read-only no-op. Never force-push.
+No outgoing commits is a read-only no-op for the local backend. On GitHub,
+resume any pending Issue completion only after proving publication under the
+tracker contract; never skip it merely because push already succeeded. Never force-push.
 Existing non-registered tasks retain legacy check/submit/PR behavior. Starting
 another task does not move their files or authorize migration; warn if a legacy
 task still writes into the hub and block overlapping integration there.

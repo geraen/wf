@@ -23,6 +23,13 @@ project; hashing a bundle does not bypass the coordinator's project prerequisite
 Package validation and explicitly requested maintenance of installed WF skills
 are not project execution and do not require the skills directory to be a repo.
 
+## Tracker prerequisite
+
+After Git preflight resolve `tracker-adapter-contract.md#backend-selection`
+before any task/backlog operation. Use its GitHub branch across all phases;
+local row procedures are not an alternative when GitHub is selected. Status
+remains read-only, including when reporting a stale generated overview.
+
 ## Entry and context
 
 In each new coordinator or worker context, read this contract and
@@ -92,7 +99,10 @@ The agent establishes semantic conditions; the table does not execute phases.
 | ready-legacy | any | legacy,current-readiness,valid-closeout-journal | finalize | false |
 | integration-checked | any | registered,combined-checks,conditional-review,prepared-journals | publish | false |
 | integration-published | any | proved-result-commit,reconciled-source | finalize | false |
-| integration-complete | any | target-ancestry,own-row-done,active-absent,archive-proved | done | true |
+| integration-complete | any | local-backend,target-ancestry,own-row-done,active-absent,archive-proved | done | true |
+| integration-awaiting-push | any | github-backend,target-ancestry,local-closeout,issue-result-recorded | submit | true |
+| issue-published | any | github-backend,remote-target-ancestry,issue-completed,local-closeout | done | true |
+| tracker-unavailable | any | tracker-access-failed | blocked | true |
 | legacy-complete | any | own-row-done,active-absent,archive-proved | done | true |
 | quality-exhausted | any | fifth-cycle-without-pass | retry_exhausted | true |
 | consent-required | any | unauthorized-action | await-user | true |
@@ -138,6 +148,7 @@ or consolidated rules, not files to migrate in user projects.
 | --- | --- | --- |
 | project-git | former non-Git fallback | phase-lifecycle.md#git-prerequisite |
 | identity | all phase preambles | multi-task-contract.md#canonical-state-and-resolution |
+| tracker | local-only backlog | tracker-adapter-contract.md#backend-selection |
 | consent | repeated phase gates | consent-policy.md#tier-c-explicit-confirmation-required |
 | runtime-access | implicit guard write access | consent-policy.md#runtime-access |
 | ui-consent | implement,run | consent-policy.md#incidental-ui-changes |

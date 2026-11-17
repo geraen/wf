@@ -92,6 +92,42 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual((self.hub / "docs/BACKLOG.md").read_text(), "# Winner\n")
         self.assertEqual(self.cli("backlog", "read", "--hub", self.hub)["sha256"], hashlib.sha256(b"# Winner\n").hexdigest())
 
+    def test_generated_github_overview_cannot_be_used_as_canonical_backlog(self):
+        backlog = self.hub / "docs/BACKLOG.md"
+        original = backlog.read_bytes()
+        snapshot = self.cli("backlog", "read", "--hub", self.hub)
+        update = self.hub.parent / "update.md"
+        update.write_text("must not replace the generated view\n")
+        for binding in (False, True):
+            with self.subTest(binding=binding):
+                if binding:
+                    (self.hub / ".wf-tracker.json").write_text(
+                        json.dumps({"schema": 1, "backend": "github", "repository": "example/project"}))
+                    backlog.write_bytes(original)
+                else:
+                    backlog.write_text("<!-- wf-github-overview: 1 -->\n# Cached view\n")
+                before = backlog.read_bytes()
+                self.assertIn("GitHub Issues", self.cli("backlog", "read", "--hub", self.hub, ok=False))
+                self.assertIn("GitHub Issues", self.cli("backlog", "write", "--hub", self.hub,
+                    "--expected", snapshot["sha256"], "--input", update, ok=False))
+                self.assertEqual(backlog.read_bytes(), before)
+
+    def test_github_workspace_binds_issue_identity_and_blocks_pending_migration(self):
+        config = self.hub / ".wf-tracker.json"
+        config.write_text(json.dumps({"schema": 1, "backend": "github", "repository": "example/project"}))
+        self.assertIn("exact issue", self.start_error("T1_one"))
+        args = ("start", "--hub", self.hub, "--task", "T1_one", "--target", "develop",
+                "--issue-repository", "example/project", "--issue-number", "1")
+        record = self.cli(*args)
+        self.assertEqual(record["tracker"], {"backend": "github", "repository": "example/project", "number": 1})
+        self.assertIn("identity", self.cli(*args[:-3], "different/project", "--issue-number", "1", ok=False))
+        journal = self.hub / ".gwf/operations/tracker-migration.json"
+        journal.parent.mkdir(parents=True)
+        journal.write_text(json.dumps({"phase": "creating"}))
+        self.assertIn("migration pending", self.cli(*args, ok=False))
+        journal.write_text(json.dumps({"phase": "complete"}))
+        self.assertEqual(self.cli(*args)["tracker"], record["tracker"])
+
     def test_control_and_backlog_symlinks_are_rejected(self):
         registry = self.hub / ".git/wf/state.json"
         outside = self.hub.parent / "outside.json"

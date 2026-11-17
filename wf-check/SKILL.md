@@ -12,6 +12,19 @@ and `../_shared/git-policy.md`. For recovery/prepare/finalize read
 `../_shared/archive-contract.md`; for continuation coverage read
 `../_shared/review-continuation.md`. Select only the applicable operation.
 
+## GitHub backend
+
+Read `../_shared/tracker-adapter-contract.md` when selected. Bind to the exact
+repository/Issue, not a generated row or a legacy ID with the same number.
+Readiness compares live issue/dependency fingerprints plus all existing source
+and review evidence. Prepare/finalize omit backlog-row projections and writes;
+require proved local integration, current issue requirements, exact report
+identity and archive safety. Record local completion and publication pending,
+not Issue completed. The integration coordinator records awaiting-push before
+reporting this terminal state. Missing metadata/binding is a blocker; never
+invent a row or overwrite Issue content merely to satisfy local procedures.
+The row-specific operations below are for the local/legacy backend.
+
 ## Operations
 
 Resolve the registered/legacy branch through the lifecycle entry. Dispatch the

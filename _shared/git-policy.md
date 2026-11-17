@@ -28,6 +28,15 @@ journal without committing other tasks' rows.
   likely secrets under `_shared/security.md`; never read ignored local secrets
   unless tracked or staged.
 
+## GitHub overview and publication
+
+Apply `tracker-adapter-contract.md`. A generated `docs/BACKLOG.md` is excluded
+from code candidates, fingerprints and automatic task commits; preserve its
+index/worktree state. Only an explicitly scoped migration may commit the initial
+view and binding. Local editable backlog projections retain existing rules.
+A published result may complete its Issue only after source/check evidence and
+remote target ancestry are proved. Issue updates do not authorize project push.
+
 ## Baseline checks
 
 Prefer comparing current checks against a known base branch or recorded previous check result. If no baseline is available, run current checks and mark baseline as unknown.

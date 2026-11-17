@@ -17,7 +17,7 @@ RULES = {"runtime-access", "project-git", "identity", "consent", "ui-consent", "
          "transitions", "quality-cycles", "evidence", "recovery-observation",
          "review-initial", "review-runtime", "review-fencing", "review-continuation",
          "findings", "review-cleanup", "archive-recovery", "documentation",
-         "dependencies", "wayfinder-handoff", "diagnosis", "test-seam",
+         "dependencies", "wayfinder-handoff", "diagnosis", "test-seam", "tracker",
          "material-choices", "vocabulary", "module-boundaries", "check-operations"}
 EVENTS = {"git-unavailable", "recovery", "discovery-open", "discussion-needed", "discussion-accepted",
           "prototype-needed", "prototype-awaiting", "prototype-accepted",
@@ -27,7 +27,8 @@ EVENTS = {"git-unavailable", "recovery", "discovery-open", "discussion-needed", 
           "review-pass", "review-risk-accepted", "review-risk-unaccepted", "review-fail",
           "review-incomplete", "review-invalidated", "binding-changed", "ready-registered",
           "ready-legacy", "integration-checked", "integration-published", "integration-complete",
-          "legacy-complete", "quality-exhausted", "consent-required"}
+          "legacy-complete", "quality-exhausted", "consent-required",
+          "integration-awaiting-push", "issue-published", "tracker-unavailable"}
 OPERATIONS = {"recovery", "binding", "readiness", "prepare", "finalize"}
 
 
@@ -76,7 +77,8 @@ def validate(root):
                      "tracker-adapter-contract", "review-baseline", "decisions-protocol", "patch-learning-contract"):
         text("_shared/" + resource + ".md")
     for resource in ("scripts/wf_evidence.py", "scripts/wf_workspace.py", "tests/test_evidence.py",
-                     "tests/test_workspace.py", "tests/test_validator.py"):
+                     "tests/test_workspace.py", "tests/test_validator.py",
+                     "scripts/wf_tracker.py", "tests/test_tracker.py"):
         source = text(resource)
         if source:
             try:

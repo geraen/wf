@@ -28,8 +28,8 @@ large file. Logic prototypes use project modules and tooling without a UI route.
 
 ## UI prototypes
 
-Before source edits, resolve the current task's positive backlog number from
-its proved `Source backlog` binding. If absent, use only the Binding operation in
+Before source edits, resolve the current task's positive number from its proved
+`Source issue` binding on GitHub, or `Source backlog` for local/legacy tasks. If absent, use only the Binding operation in
 `../wf-check/SKILL.md`, preserving discovery and the prototype next action or
 pending human verdict. Missing or ambiguous identity blocks the prototype; do
 not invent a number or infer it from the slug.

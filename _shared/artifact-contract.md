@@ -3,8 +3,9 @@
 For registered tasks also apply `multi-task-contract.md`. STATUS.md records hub,
 worktree, local branch, target branch, base commit and exact directory key, with
 `ready-to-integrate` as a pre-completion phase. VERIFY/REVIEW bind exact task
-candidate trees including uncommitted changes; use task/dependency row evidence
-rather than the entire canonical backlog. Integration evidence is stored in the
+candidate trees including uncommitted changes; use selected task/dependency
+evidence (Issue fingerprints or local rows), never the generated overview or
+the entire mutable local backlog. Integration evidence is stored in the
 hub's task-specific `.gwf/integrations/<directory-key>.md`, including the checked
 candidate and target/result commit. It is local and never committed. Final
 archived reports are self-contained; the selected record is operational recovery
@@ -12,6 +13,16 @@ and submission provenance, not a substitute for valid verify/review.
 
 
 An artifact is valid only when non-empty and useful to its next consumer.
+
+## Tracker identity and evidence
+
+Apply `tracker-adapter-contract.md` for GitHub tasks: new STATUS/TASKS record
+`Source issue: owner/repo#N`, the issue fingerprint and relevant dependency
+fingerprints. Preserve historic `Source backlog` fields unchanged. Generated
+BACKLOG is excluded from source scope. Local closeout records the checked result
+commit/target; the Issue stays open awaiting push until remote ancestry and
+matching requirements permit completion. Keep tracker operation observations
+separate from local-row receipts; no fake post-closeout backlog hash is needed.
 
 ## Required shapes
 

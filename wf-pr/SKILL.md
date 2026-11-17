@@ -42,6 +42,11 @@ its temporary PR branch after the target branch is chosen.
   scope and changed paths. If a commit mixes task and unrelated work, or the
   intended set cannot be identified, stop and ask which commits to include.
 
+For GitHub issue-bound runs use the tracker contract's exact repository/issue
+identity and locally closed integration evidence rather than a Done overview
+row. Do not include auto-closing keywords; completion still requires publication
+of the checked result to the recorded target. Existing PR consent is unchanged.
+
 ## Choose target and prepare branch
 
 - Ask which target branch the PR should use, offering `main` as the default.

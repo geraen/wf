@@ -3,3 +3,4 @@
 .gwf/
 __pycache__/
 *.py[cod]
+/docs/BACKLOG.md

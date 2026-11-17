@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-17 — GitHub Issues tracker
+
+- GitHub Issues are canonical for GitHub projects; local projects keep the guarded backlog.
+- Keep a generated Open/Done overview with explicit refresh and live issue identity/freshness.
+- Migrate Open rows with resumable origin markers, legacy dependency proofs and preserved Git history.
+- Local integration awaits publication; close Issues only after verified push to the recorded target.
+- Preserve report archives, manual issue fields, local ownership and project push consent.
+
 ## 2026-11-10 — independent task workspaces
 
 - Add bound task worktrees, hub-owned backlog and exclusive ownership/CAS helper.

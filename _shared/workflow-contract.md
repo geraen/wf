@@ -45,11 +45,12 @@ it is not a public `$wf research` command.
 ## State
 
 Active project work lives in `.gwf/artifacts/<slug>/`. Completed history moves
-to `.gwf/archive/<slug>/` under the archive contract. `docs/BACKLOG.md` is the
-single local tracker for ideas and work not yet started.
+to `.gwf/archive/<slug>/` under the archive contract. Resolve the source through
+`tracker-adapter-contract.md`: GitHub Issues on GitHub projects, editable local
+`docs/BACKLOG.md` elsewhere. On GitHub the file is a generated overview.
 
-`$wf #<id>` starts an Open backlog item. It records the item slug and
-`in-progress` stage, then creates or resumes its feature artifact. Do not add
+`$wf #<id>` starts an Open item from the selected tracker. It records the slug
+and in-progress state there, then creates or resumes its feature artifact. Do not add
 an intermediate issue file.
 
 Required active-artifact files are `TASKS.md` and `STATUS.md`. `VERIFY.md` and

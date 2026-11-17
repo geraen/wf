@@ -45,6 +45,12 @@ prototype, or the material-decision frontier rules from `wf-grilling` for a
 human choice. Do not create `.gwf/artifacts/<slug>/`, run `$wf run`, or read
 unrelated maps.
 
+For GitHub projects use `../_shared/tracker-adapter-contract.md`: create/reuse
+Issues and use returned Issue IDs in both association indexes, dependencies,
+commands and handoffs. Do not allocate IDs from generated table rows. Local
+mapping/CAS wording below applies to the local backend; preserve the same
+completeness, provenance, consent and hashed-handoff checks for both branches.
+
 When no decision record or unspecified in-scope question remains, choose one or
 more actionable backlog items according to the map: split work when it has
 separately deliverable outcomes or meaningful dependencies; keep one item when

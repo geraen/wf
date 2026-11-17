@@ -56,6 +56,39 @@ No subcommand means status. Router-owned arguments remain `$wf #<id>`,
 the same `wf-run` implementation and preserve its arguments. `$gwf` remains
 the separate one-release compatibility alias for the `$wf` namespace.
 
+## Tracker routing
+
+Resolve `../_shared/tracker-adapter-contract.md` after Git preflight. For GitHub
+use the live issue start/resume branch below; the legacy row procedures remain
+for the local backend only. `$wf backlog refresh` and `$wf backlog migrate`
+route to backlog, without adding another top-level command.
+
+## Start a GitHub issue
+
+1. Resolve the hub and bound repository, then read Issue N via the tracker.
+   Require an open non-PR issue with valid metadata; inspect its title/body and
+   expected fingerprint. An imported issue needs an explicit scoped metadata
+   update before work. Never select by an old backlog number accidentally.
+2. Validate current issue/legacy dependencies, cycles, scope and safe slug.
+   Read only the exact linked Wayfinder and its indexed decisions, applying the
+   complete-index, association, hash and drift checks below. The index uses new
+   Issue IDs after migration; historic associations stay explicitly legacy.
+3. Resolve/reuse only this issue's exact existing run. Create a dedicated
+   workspace for a new run and acquire normal task ownership. Use a fresh run
+   for an explicitly reopened issue, preserving its archived reports.
+4. Invoke tracker `start` with the freshly read expected fingerprint; record
+   repository/issue identity in STATUS/TASKS as `Source issue: owner/repo#N`.
+   Preserve the existing directory key on resume and retain local source
+   fingerprints and handoff evidence. Do not write a canonical backlog row.
+5. Classify light/full and route as in the local start procedure; retain the
+   recorded phase on resume. Refresh the overview after canonical changes.
+   Unknown write outcomes are reconciled through the tracker journal, never
+   solved by starting another issue/workspace. Existing safety gates still apply.
+
+For GitHub status use read-only tracker list and exact registered bindings;
+report issue publication pending separately from locally closed task runs.
+Never read archived history just to build this overview.
+
 ## Registered task routing
 
 Use the workspace helper to resolve the hub, task and branch identity first.

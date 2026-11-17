@@ -9,6 +9,14 @@ integration commit; never include concurrent lifecycle edits of other rows.
 
 Use `docs/BACKLOG.md` for ideas and deferred work that should not interrupt the current task.
 
+## GitHub projects
+
+This editable table format applies to the local backend. For GitHub use
+`tracker-adapter-contract.md`; `$wf backlog refresh` regenerates the view and
+`$wf backlog migrate` explicitly migrates an existing local backlog. Issue IDs
+are public task IDs; legacy references are qualified through migration metadata.
+Never hand-edit or CAS-write rows under the GitHub overview marker.
+
 ## Sections
 
 ```markdown

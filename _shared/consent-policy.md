@@ -36,6 +36,14 @@ Proceed but mention it in the next status update:
   `.gwf/archive/<slug>/` under the archive contract.
 - Mark a local check as skipped with a reason.
 
+## Authorized tracker operations
+
+For a GitHub project, agreed task capture/edit/start and lifecycle completion
+include the corresponding scoped Issue/label/comment operations and overview
+refresh under `tracker-adapter-contract.md`; do not ask again for those steps.
+A migration still needs explicit agreed source/destination/scope. This grants
+no push, PR creation, publication of unrelated data or new product changes.
+
 ## Tier C: explicit confirmation required
 
 Ask before doing:

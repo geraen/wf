@@ -19,6 +19,15 @@ Repository `.gitignore` rules take priority over WF artifact-staging instruction
 Never use `git add -f` to include ignored archives. Preserve local archive files;
 removing previously tracked archives from Git requires a separately authorized cleanup.
 
+## GitHub task closeout
+
+Apply `tracker-adapter-contract.md#integration-and-publication`: local archival
+follows proved code integration and exact issue identity/evidence, without a
+Done-row write. It preserves reports while the Issue is open awaiting push.
+Submit may complete the Issue after verified publication; it does not repeat
+local cleanup or archival. The following row/Done completion conditions apply
+to local-backend tasks and existing legacy records only.
+
 ## Completion source
 
 - A v2 feature is complete only when its slug is in the Done section of

@@ -120,6 +120,20 @@ denial stop the affected attempt under Runtime access. Do not issue generic
 retries of start/commit/publication. Direct `lock integration` cannot bypass live
 queue entries; legacy locks already held remain intact until their owner releases.
 
+## GitHub tracker branch
+
+When `../_shared/tracker-adapter-contract.md` selects GitHub, preserve every
+source/index/target/ownership/check invariant below, replacing only row state:
+use pinned live issue/dependency observations, omit backlog projection from the
+candidate and omit all overview writes during reconciliation. Check prepares
+and finalizes local closeout against that issue identity. Record result commit,
+target and requirements fingerprint; record awaiting-push via the tracker and
+refresh the overview after local closeout. A tracker failure leaves a recoverable
+local result and pending operation, never another squash commit. `finish`
+records LOCAL lifecycle completion; the Issue remains open until verified push.
+Do not route a pending Issue into fresh implementation just because its local
+artifact has been archived. Submit owns the later remote completion boundary.
+
 ## Prepare an immutable combined candidate
 
 5. Pin the task's reviewed source candidate: base, branch HEAD, exact owned path

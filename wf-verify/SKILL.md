@@ -6,8 +6,9 @@ description: "Implement $wf verify: check work against acceptance criteria using
 # WF v2 Verify
 
 For registered tasks fingerprint the exact task candidate and canonical selected
-backlog/dependency rows under the multi-task contract, excluding unrelated hub
-lifecycle edits. During integration verify the actual combined candidate over
+task/dependencies: live Issue fingerprints on GitHub, guarded backlog rows for
+the local backend under the tracker/multi-task contracts. Exclude unrelated hub
+lifecycle edits and generated overview files. During integration verify the actual combined candidate over
 the recorded target HEAD; report source and context drift before review reuse.
 
 

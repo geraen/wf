@@ -170,6 +170,14 @@ def validate_binding(root, task, record, target):
         raise Blocked("task target or branch identity mismatch")
     if record.get("lifecycle", "open") not in ("open", "closed"):
         raise Blocked("invalid task lifecycle")
+    tracker = record.get("tracker")
+    if tracker is not None:
+        if (not isinstance(tracker, dict) or set(tracker) != {"backend", "repository", "number"}
+                or tracker["backend"] != "github" or type(tracker["number"]) is not int
+                or tracker["number"] < 1 or not isinstance(tracker["repository"], str)
+                or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", tracker["repository"])
+                or not task.startswith(f"T{tracker['number']}_")):
+            raise Blocked("invalid task tracker identity")
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", record.get("base", "")):
         raise Blocked("invalid task base commit")
     git(root.parent, "rev-parse", "--verify", f"{record['base']}^{{commit}}")
@@ -245,16 +253,45 @@ def status(args):
                 "task": selected, "hub": state["hub"]}
 
 
+def issue_binding(args, hub):
+    repository = getattr(args, "issue_repository", None)
+    number = getattr(args, "issue_number", None)
+    if bool(repository) != (number is not None):
+        raise Blocked("issue repository and number must be supplied together")
+    binding = safe_path(hub / ".wf-tracker.json")
+    config = json.loads(binding.read_text()) if binding.exists() else {}
+    if config and (not isinstance(config, dict) or config.get("schema") != 1
+                   or config.get("backend") not in ("local", "github")):
+        raise Blocked("invalid hub tracker binding")
+    if config.get("backend") == "github" and repository is None:
+        raise Blocked("GitHub workspace requires exact issue repository and number")
+    if repository is None:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) or number < 1:
+        raise Blocked("invalid issue identity")
+    if config.get("backend") != "github" or config.get("repository") != repository:
+        raise Blocked("issue identity differs from the hub tracker binding")
+    if not args.task.startswith(f"T{number}_"):
+        raise Blocked("task key does not match issue number")
+    return {"backend": "github", "repository": repository, "number": number}
+
+
 def start(args):
     hub, root = control(args.hub)
     task = key(args.task)
     with guard(root):
         state = load(root)
         require_hub(hub, state)
+        migration = safe_path(hub / ".gwf/operations/tracker-migration.json")
+        if migration.exists() and json.loads(migration.read_text()).get("phase") != "complete":
+            raise Blocked("tracker migration pending; finish migration before starting tasks")
+        tracker = issue_binding(args, hub)
         target = branch(hub, args.target)
         if target != state["target"]:
             raise Blocked("target differs from registered target")
         if task in state["tasks"]:
+            if state["tasks"][task].get("tracker") != tracker:
+                raise Blocked("task tracker identity mismatch")
             if state["tasks"][task].get("lifecycle") == "closed":
                 raise Blocked("task is already closed; reopening requires a new task")
             return validate_binding(root, task, state["tasks"][task], state["target"])
@@ -268,6 +305,8 @@ def start(args):
         base = git(hub, "rev-parse", f"refs/heads/{target}^{{commit}}")
         record = {"worktree": str(worktree), "branch": task_branch,
                   "base": base, "target": target, "state": "preparing", "lifecycle": "open"}
+        if tracker is not None:
+            record["tracker"] = tracker
         state["tasks"][task] = record
         save(root, state)
         worktree.parent.mkdir(exist_ok=True)
@@ -417,6 +456,10 @@ def backlog(args):
         if path.exists() and not path.is_file():
             raise Blocked("backlog is not a regular file")
         old = path.read_bytes() if path.exists() else b""
+        binding = safe_path(project / ".wf-tracker.json")
+        github = binding.exists() and json.loads(binding.read_text()).get("backend") == "github"
+        if github or b"<!-- wf-github-overview: 1 -->" in old:
+            raise Blocked("GitHub Issues are canonical; use wf_tracker.py, not the local backlog writer")
         digest = hashlib.sha256(old).hexdigest()
         if args.action == "read":
             return {"sha256": digest, "text": old.decode("utf-8"), "exists": path.exists(),
@@ -470,6 +513,8 @@ def parser():
         command.add_argument("--target", required=True)
         if name == "start":
             command.add_argument("--task", required=True)
+            command.add_argument("--issue-repository")
+            command.add_argument("--issue-number", type=int)
     command = commands.add_parser("status")
     command.add_argument("--project", required=True)
     selection = command.add_mutually_exclusive_group()

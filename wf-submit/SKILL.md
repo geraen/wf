@@ -11,6 +11,22 @@ Read `../_shared/workflow-contract.md`, `../_shared/archive-contract.md`,
 `../_shared/consent-policy.md`, `../_shared/security.md`, and
 `../_shared/git-policy.md`.
 
+## GitHub publication completion
+
+Apply `../_shared/tracker-adapter-contract.md#integration-and-publication`.
+For an issue-bound run, resolve the exact locally closed integration record and
+archived reports instead of requiring a Done overview row. Validate issue
+identity, requirements fingerprint, candidate/verification/review and target
+ancestry before publication; preserve existing outgoing-commit consent rules.
+After push, or when a prior push is proved and no outgoing commits remain,
+invoke tracker `complete` for the recorded result and refresh the overview.
+A no-outgoing-commits result must not skip this pending closure step. If Issue
+closure fails after push, retain the proved publication, report it separately
+and resume closure without another code commit. Never close against only the
+repository default branch or use issue-closing commit keywords as a shortcut.
+The Done-row and local backlog lifecycle rules below apply only to local or
+historic legacy task records; they do not prohibit completing a GitHub Issue.
+
 ## Registered integrated task
 
 Resolve the task's Done row in the hub, exact archived reports and selected
@@ -27,7 +43,8 @@ Before push list every outgoing commit; require task/WF provenance or explicit
 user authorization of unrelated commits. Explicit submit authorizes normal push
 of the proven task integration, not unknown intervening user work. No remote or
 ambiguous remote retains the local result and reports the blocker. No outgoing
-commits is a read-only no-op. Never publish the private task branch. Recheck
+commits is a read-only no-op only for local tasks; GitHub tasks still reconcile
+their pending Issue closure after verifying the published result. Never publish the private task branch. Recheck
 local/remote tips before push; a changed tip stops without force or retry.
 Return after this registered path; the isolated-index commit procedure below is
 for legacy tasks only.
@@ -98,7 +115,8 @@ commit, report the exact state and do not push; never reset or stash the whole
 index. Verify that the created commit contains exactly the intended candidate
 and that unrelated index entries remain unchanged before any push. Respect
 repository `.gitignore` rules; previously tracked archive cleanup is separate.
-`$wf submit` does not change the backlog or archive lifecycle.
+`$wf submit` does not change the local backlog or archive lifecycle. Its GitHub
+branch may complete the corresponding Issue after verified publication.
 
 When the user explicitly invokes `$wf submit`, create the commit and then push
 the current local branch to the remote branch with the same name, regardless

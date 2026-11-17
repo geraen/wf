@@ -39,6 +39,14 @@ delegation rule and bounded correction exception in
 inspect its fix evidence and record eligibility/phase transition first. Preserve
 separate results and the normal quality limit, then use independent reviewers.
 
+## GitHub terminal state
+
+Use the tracker branch in `../_shared/tracker-adapter-contract.md`.
+For GitHub, the router starts an Issue rather than a local row. Successful local
+integration ends with an open Issue awaiting push and suggests `$wf submit`;
+it is not remote completion and does not unblock dependents. Existing explicit
+publication authorization may continue to submit; run itself grants no push.
+
 ## Runner loop
 
 1. Read the current `STATUS.md` and `TASKS.md`, select one safe next action,

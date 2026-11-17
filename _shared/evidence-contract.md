@@ -49,6 +49,15 @@ review may pin VERIFY as a separate explicit context input. Results are unchange
 or changed with before/after entries and differing fields. Changed/blocked exits
 2; success exits 0. Neither exit 0 nor unchanged proves semantic verification.
 
+## GitHub issue observations
+
+For a GitHub backend, bind source snapshots to separate live issue and dependency
+fingerprints under `tracker-adapter-contract.md`. The generated overview is not
+a source context or local backlog observation. The helper below observes local
+files/refs/rows only; the phase coordinator must re-fetch and compare recorded
+issue observations before a remote recovery action. Matching local files alone
+cannot prove that an Issue update or closure succeeded.
+
 ## Pending operation check
 
 Use only after proving the exact journal's provenance, ownership and permitted
