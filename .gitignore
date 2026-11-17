@@ -1,0 +1,5 @@
+.DS_Store
+.DS_Store
+.gwf/
+__pycache__/
+*.py[cod]

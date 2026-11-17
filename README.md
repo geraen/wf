@@ -1,0 +1,120 @@
+# WF v2 — adaptive local-first workflow
+
+WF requires Git and a working tree with an existing HEAD commit for every
+project command, including status and backlog. A missing/broken repository or
+initial commit stops before project changes; WF never initializes Git or commits
+automatically to satisfy this prerequisite. No remote is required.
+
+WF v2 runs a small task lightly and a risky or multi-layer feature fully.
+It keeps local execution safe, leaves remote actions behind consent boundaries,
+and keeps only artifacts with a current consumer in the active scan path.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `$wf` | Status, mode selection, and migration routing |
+| `$wf run [#<id>]` | Start or resume a task and carry it through local integration into the configured target |
+| `$wf discovery` / `$wf plan` | Clarify and split full work |
+| `$wf prototype` | Test a discovery question inside the project; UI at `/__prototype/t-{task_number}` |
+| `$wf wayfinder` | Map a large initiative before it becomes a feature |
+| `$wf implement` / `$wf verify` / `$wf review` | Build and quality loop |
+| `$wf fix` / `$wf simplify` | Root-cause fixes and safe simplification |
+| `$wf check` / `$wf integrate` / `$wf submit` | Readiness, local integration, explicit publication |
+| `$wf backlog` / `$wf discussion` | Ideas and meaningful decisions |
+| `$wf learn` / `$wf evolve` | Durable learning and skill maintenance |
+
+For full work, discussion is a conditional decision gate before or within
+discovery. It runs only for unresolved material trade-offs; otherwise WF
+continues directly to discovery.
+
+If discovery expands beyond one feature, WF preserves the active feature and
+its research while the linked Wayfinder resolves the larger initiative. Research
+is an internal operation, not a separate public command. When isolated workers
+are unavailable or prohibited, implementation and discussion use explicitly
+labelled sequential fallback. Active v2 features are linked to one backlog item
+before closeout.
+
+UI prototypes run through the existing application at `/__prototype/t-{task_number}`
+(for example `/__prototype/t-150`), using its real components, styles and theme.
+Accepted prototype code is developed into the normal screen; its temporary route
+and stubs are removed before final verify/review. Check later cleans only
+registered artifact scratch files and archives the brief PROTOTYPE.md with the
+verdict and cleanup outcomes. Logic prototypes use project tooling without a route.
+
+## Independent tasks and capacity
+
+New tasks use one private branch and linked worktree each; the primary checkout
+owns the canonical backlog. Multiple chats may edit overlapping paths without
+sharing files or index. Read `_shared/multi-task-contract.md` for ownership,
+row-scoped freshness, integration recovery and legacy compatibility. Existing
+unregistered Git tasks stay where they are; directories without Git are unsupported.
+
+A passing check leaves a registered task `ready-to-integrate` and keeps its
+review inputs. `$wf run` continues automatically with integration for its current
+registered task; `$wf integrate <id>` can also be invoked directly. Integration
+checks the combined result against
+the current target, creates one local squash commit, then invokes check-owned
+closeout. Conflicts preserve work and block only that task. No push, PR or
+worktree deletion is implicit. Submit publishes the existing integration commit.
+
+Runtime capacity, including the coordinator and live descendants, bounds worker
+batches; it is never fixed at six. Unknown/unavailable capacity uses sequential
+fallback, explicitly labelled for review. Worktrees waiting for integration do
+not need live agents. See `_shared/agent-budget.md`; no cross-chat scheduler is
+provided.
+
+Corrections use a pre-dispatch per-axis review plan rather than automatic full
+reruns. Bounded fixes may retain their worker for verification, followed by
+independent review. The coordinator records observed review times and declares
+runtime activity support before dispatch. Integration assesses context changes
+and continues within existing authorization; mandatory combined checks remain.
+
+Status and backlog reads use the existing control guard read-only with shared
+locking; they do not need write access merely to inspect WF state. Mutations
+still need exclusive locking and runtime write permission. Authorized access
+errors use the exact per-command approval flow; explicit denials and incomplete
+operations retain their stop/recovery rules. See `_shared/consent-policy.md`.
+
+## Storage
+
+- `.gwf/artifacts/<slug>/`: feature state and reports.
+- `.gwf/archive/<slug>/`: local completed history, excluded from Git submission;
+  repository `.gitignore` takes priority. Read only on explicit request and
+  never scan it in ordinary WF commands. Explicit submit and PR commands may
+  read only the selected task reports under the archive contract.
+- `docs/BACKLOG.md`: the local idea and work tracker. Start item `#25` with
+  `$wf #25`, or start and continue it with `$wf run #25`; WF checks recorded
+  dependencies before creating or resuming its feature artifact. The runner continues through checks and local integration in
+  the configured target branch unless a decision, consent boundary or blocker
+  requires it to stop.
+- `.gwf/wayfinders/<slug>/`: local pre-feature decision maps; ordinary WF
+  status does not scan them; starting a linked backlog item reads its exact map
+  and relevant decisions.
+
+For legacy tasks, review snapshots and operational files remain available through successful
+review and correction cycles. A successful `$wf check` validates freshness,
+removes only registered temporary review and prototype scratch files, then moves
+the remaining reports and decisions to the archive when the backlog row becomes
+Done. Reports stand alone without copied source bundles. Cleanup needs no commit and does not scan
+existing archives; `$wf submit` retains its existing role.
+
+Completed v2 artifacts move to the archive when their backlog row becomes Done.
+The router also archives completed v1 history without rewriting it. Migrate an
+active v1 feature with `$wf migrate <slug>` after confirmation.
+
+`$wf-run` remains a deprecated compatibility spelling of `$wf run`. `$gwf`
+remains a compatibility alias for one release cycle; use `$wf` in all new
+prompts and documentation.
+
+Run `python3 scripts/validate_wf.py .` after editing the package.
+
+## Level-one simplification
+
+The lifecycle contract owns transitions and relocated rules. Phase commands load
+only their selected branch; legacy work is not migrated implicitly. Read-only
+wf_evidence operations create/compare canonical snapshots and observe pending
+operations without running phases. See `_shared/evidence-contract.md`.
+
+Run `python3 -m unittest discover -s tests -v` as well as the package validator.
+Structural validation checks routing, links and rule ownership, not prose meaning.

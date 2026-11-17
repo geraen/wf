@@ -1,0 +1,169 @@
+# Independent tasks in multiple chats
+
+Read this contract before resolving a project, task or phase. It governs new
+registered tasks; unregistered existing tasks retain the legacy workflow and
+are never relocated automatically. All WF projects require a Git working tree
+with an existing HEAD commit under `phase-lifecycle.md`. Run its read-only
+project preflight before identity resolution; a non-Git directory is unsupported,
+not a reason to fall back to legacy execution.
+
+## Canonical state and resolution
+
+The **hub** is the explicitly initialized primary checkout, not whichever chat
+last ran WF. It owns `docs/BACKLOG.md`, Wayfinder maps, local archive and closeout
+journals. The common Git directory owns `wf/state.json`, exclusive resource locks
+and task worktree bindings; these are local operational data, never staged.
+Use `../scripts/wf_workspace.py` for initialization, start, resolution, locks and
+backlog compare-and-swap. Invoke its `--help` for exact arguments. Initialize with
+an explicit hub and target; reuse them thereafter. Resolve an initial target from
+an explicit user instruction or repository policy; otherwise ask once. Never
+assume a remote's default branch. No remote action is needed.
+
+The helper requires POSIX file locking (macOS/Linux); unsupported platforms
+report unavailability and retain sequential legacy behavior rather than pretending
+to provide safe multi-chat ownership. This platform fallback still requires
+a valid Git project; it never authorizes execution without Git.
+
+Each new task gets its own linked worktree and private local branch before any
+source edits, even if it is the only task. Before creation, read applicable user
+and project Git policy. An explicit exception permitting WF local isolation
+branches is sufficient authorization; do not ask again per task. Without an
+exception, an explicit branch prohibition takes precedence: report the conflict
+and wait for user direction rather than overriding it or silently sharing files.
+Final integration uses the policy's target, never a temporary branch. Record its directory key, hub,
+worktree, branch, target and base commit in STATUS.md. Artifacts live at
+`<task-worktree>/.gwf/artifacts/<directory-key>/`. The local registry points to
+that exact directory; never scan other worktrees or archives to guess ownership.
+`docs/BACKLOG.md` in task worktrees is a non-authoritative Git snapshot: do not
+edit, stage, or use it for workflow routing. Read the hub backlog and exact hub
+Wayfinder paths; retain the existing path validation and hashed handoff rules.
+Other project documents remain task-local code/documentation inputs.
+
+Resolve commands in the current worktree. An explicit key that belongs to a
+different task is an error, not permission to switch silently. From the hub,
+an explicit key may select its worktree for execution; if several tasks exist,
+require a key for phase commands. Bare `$wf` shows all registered tasks read-only
+with mode, phase, blockers and next command; it selects none and does not archive.
+A supplied key or backlog ID must resolve uniquely. Never fall back to another
+artifact when registry, identity, branch or worktree validation fails.
+
+Integration has one explicit execution-context exception: the coordinator resolves
+and owns the original task, but verify/review/check may use a journal-bound
+combined-candidate worktree as source/check cwd. The context pins original
+artifact root, temporary source root, task/token, target and candidate tree;
+reports remain in the original artifact, and fingerprints name which source root
+they cover. Validate repository/worktree identity and context on every phase.
+Never register the temporary workspace as a task or permit a bare phase there.
+See integrate step 8. Without that proved context reject unregistered worktrees.
+
+Before starting, validate dependencies and all source handoffs under the router.
+Only then create the workspace, artifact and central in-progress row. Recheck the
+selected row before each write. A dependency must be Done in the central backlog,
+which for registered tasks means integrated and closed. Separate tasks may edit
+the same paths in their isolated worktrees; this is distinct from disjoint-path
+parallel subtasks inside ONE task under `parallel-policy.md`.
+
+## Exclusive ownership and shared writes
+
+Acquire a persistent `task-<directory-key>` resource lock with an invocation token
+before any task mutation; read-only status needs no persistent task ownership. Hold it through delegated
+workers and release it on normal exit, including a human decision, slot wait or
+ready-to-integrate handoff. A second invocation cannot mutate the same task.
+A crashed invocation's lock remains: report owner and require explicit recovery;
+never expire or steal locks merely because they look old. Registry/state and
+backlog changes use helper-managed short exclusive control locks; read fresh
+bytes under the lock and write by expected hash. No blind whole-file rewrites,
+unbounded lock polling or read-then-unlocked writes. Status and backlog read open the
+EXISTING control guard read-only and take a shared lock; they create no control
+files and may run concurrently. Writers retain the exclusive lock and existing
+ownership/CAS rules. A missing/unsafe guard is a control-state problem, not
+permission to recreate it during a read. The short guard waits at most five
+seconds on OS contention only. New integrations use the agent-serviced
+[FIFO waiting procedure](../wf-integrate/SKILL.md#fifo-waiting), without holding
+task ownership or worker slots while queued; only waiting requests expire,
+never persistent ownership. Other contention ends safely after the bounded wait.
+For runtime access errors use the Runtime access protocol in `consent-policy.md`.
+
+All backlog writers (including backlog, Wayfinder, binding, migration and check)
+use the canonical hub backlog and compare-and-swap; retry only after rereading
+and semantically revalidating the requested operation. Preserve other rows and
+user text. Before each lifecycle write record its selected row before/after,
+whole-file pre-write hash and invocation token in the owning task STATUS.md
+(or an exact operation journal for pre-task backlog work); record the returned
+post-write hash afterwards. Integration uses this evidence to distinguish
+WF-owned dirty lifecycle rows from unknown user edits. If the write completed
+but its receipt is missing, verify exact expected bytes before recording the
+observed result; never invent an absent pre-write authorization. No common inter-chat agent scheduler is introduced.
+
+## Fingerprints and candidates
+
+For registered tasks, store the exact canonical task row and relevant dependency
+rows, schema and handoff hashes as workflow evidence. Do not hash the entire
+mutable backlog as source evidence. Unrelated row edits do not stale a task;
+changes to its own row, dependencies, source, checked docs/policies or handoff do.
+If production behavior actually consumes the whole backlog, include that file
+as a real source input and apply ordinary freshness rules instead.
+
+Exclude the task-worktree backlog snapshot and WF operational artifacts from
+source candidates. Bind verify/review to exact base plus task-owned candidate
+bytes, modes, additions/deletions and relevant unchanged context. A plain
+`base...HEAD` never proves coverage of uncommitted changes: materialize the
+candidate in an isolated index/tree, record both tree and patch, and review that
+exact result. No prerequisite commit is needed. Do not include another task's
+code, registry, locks, local archives or journals.
+
+## Readiness, integration and closeout
+
+For a registered task `$wf check` before integration validates readiness only.
+On pass set `Phase: ready-to-integrate`, keep Open/in-progress and all review
+inputs, and suggest `$wf integrate <directory-key>`. It does not archive or clean
+review files. `$wf run` immediately invokes `$wf integrate` for its current task.
+
+`$wf integrate`, or `$wf run` for its current registered task, authorizes local
+preparation, one squash commit and
+publication to the recorded target. It never pushes, creates a PR, rebases a
+published branch, or deletes a task branch/worktree. Follow
+`../wf-integrate/SKILL.md`. Done, artifact cleanup and archival remain owned by
+`$wf check`, called within the integration transaction only after the code is
+integrated. Removing temporary prototype application source belongs to
+implementation BEFORE final verify/review under
+`../wf-prototype/SKILL.md#handoff-and-cleanup-ownership`; it is not closeout
+artifact cleanup.
+The hub owns the final archive and journals; the active reports stay task-local
+until that move. Integration records source/target identities, exact code and
+backlog candidates, checked context, evidence and resulting commit outside the
+archive. An interrupted transaction blocks only further integration into that
+target; other independent tasks can continue.
+
+A whole-file hash is still required for a single compare-and-swap write, but
+must not become a lasting task freshness dependency. After unrelated backlog
+changes, re-read and prove only the selected row transition. The archive recovery
+journal for registered tasks records the selected row before/after plus the
+whole-file hash of each actual write; recovery can rebase that row transition on
+new unrelated rows only when identity, intended change and final evidence are
+proved. A same-row change or missing proof stops recovery. Legacy journal hash
+rules are unchanged.
+
+## Submission and compatibility
+
+For integrated tasks, submit reads the exact permitted archived reports plus the
+selected integration record; it never recreates their code commit. Require the
+recorded commit to be an ancestor of the target and its tree to match integration
+evidence. Check freshness against the recorded integrated candidate, not today's
+entire target tree: later integrated tasks may legitimately change the same files.
+A changed/reopened task requires fresh evidence and a new integration.
+
+The local backlog may contain uncommitted lifecycle edits for OTHER tasks. Build
+only the selected row's Done transition against target HEAD for its commit;
+never commit the full live backlog. Preserve other live rows in the hub working
+file. See integrate for the narrow, journaled reconciliation exception.
+
+When submit is invoked on this task, operate on its recorded target, list all
+outgoing commits to the same-named configured remote branch, and push only after
+validating every outgoing commit is within the user's publication authorization.
+Explicit task submit authorizes its WF-proven integrated commits; unknown or
+unrelated unpublished commits require explicit approval of that exact list.
+No outgoing commits is a read-only no-op. Never force-push.
+Existing non-registered tasks retain legacy check/submit/PR behavior. Starting
+another task does not move their files or authorize migration; warn if a legacy
+task still writes into the hub and block overlapping integration there.

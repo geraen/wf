@@ -1,0 +1,512 @@
+"""Public CLI checks against real disposable Git repositories."""
+from pathlib import Path
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "wf_workspace.py"
+
+
+class WorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        # macOS /var is a symlink; use its canonical path for control paths.
+        self.hub = Path(self.temp.name).resolve() / "repo"
+        self.hub.mkdir()
+        self.git("init")
+        self.git("symbolic-ref", "HEAD", "refs/heads/develop")
+        self.git("config", "user.name", "WF Test")
+        self.git("config", "user.email", "wf@example.invalid")
+        (self.hub / "shared.txt").write_text("base\n")
+        (self.hub / "docs").mkdir()
+        (self.hub / "docs" / "BACKLOG.md").write_text("# Backlog\n")
+        self.git("add", ".")
+        self.git("commit", "-m", "base")
+        self.cli("init", "--hub", self.hub, "--target", "develop")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def git(self, *args, cwd=None):
+        result = subprocess.run(["git", "-C", str(cwd or self.hub), *map(str, args)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def cli(self, *args, ok=True):
+        result = subprocess.run([sys.executable, str(SCRIPT), *map(str, args)],
+                                capture_output=True, text=True)
+        if ok:
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        return result.stderr
+
+    def start(self, task):
+        return self.cli("start", "--hub", self.hub, "--task", task, "--target", "develop")
+
+    def test_two_tasks_isolate_files_and_indexes(self):
+        first = Path(self.start("T1_one")["worktree"])
+        second = Path(self.start("T2_two")["worktree"])
+        (first / "shared.txt").write_text("one\n")
+        self.git("add", "shared.txt", cwd=first)
+        (second / "shared.txt").write_text("two\n")
+        self.assertEqual((self.hub / "shared.txt").read_text(), "base\n")
+        self.assertEqual(self.git("diff", "--cached", "--name-only", cwd=first), "shared.txt")
+        self.assertEqual(self.git("diff", "--cached", "--name-only", cwd=second), "")
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+        self.assertIn("multiple active", self.cli("status", "--project", self.hub, ok=False))
+        self.assertEqual(self.cli("status", "--project", first)["task"], "T1_one")
+        self.cli("status", "--project", first, "--task", "T2_two", ok=False)
+        self.assertEqual(self.cli("status", "--project", self.hub, "--task", "T2_two")["task"], "T2_two")
+
+    def test_init_and_resume_are_idempotent(self):
+        self.cli("init", "--hub", self.hub, "--target", "develop")
+        initial = self.start("T1_one")
+        self.assertEqual(self.start("T1_one"), initial)
+        self.assertEqual(self.cli("status", "--project", self.hub)["base"], initial["base"])
+        self.git("switch", "-c", "other")
+        self.cli("init", "--hub", self.hub, "--target", "other", ok=False)
+
+    def test_persistent_ownership_rejects_takeover_and_wrong_release(self):
+        common = ("--hub", self.hub, "--resource", "T1_one")
+        self.cli("lock", *common, "--owner", "first")
+        self.cli("lock", *common, "--owner", "second", ok=False)
+        self.cli("lock", *common, "--owner", "first", ok=False)
+        self.cli("unlock", *common, "--owner", "second", ok=False)
+        self.cli("unlock", *common, "--owner", "first")
+        self.cli("lock", *common, "--owner", "second")
+
+    def test_backlog_compare_and_swap_preserves_winner(self):
+        snapshot = self.cli("backlog", "read", "--hub", self.hub)
+        update = self.hub.parent / "update.md"
+        update.write_text("# Winner\n")
+        self.cli("backlog", "write", "--hub", self.hub, "--expected", snapshot["sha256"], "--input", update)
+        update.write_text("# Loser\n")
+        self.cli("backlog", "write", "--hub", self.hub, "--expected", snapshot["sha256"], "--input", update, ok=False)
+        self.assertEqual((self.hub / "docs/BACKLOG.md").read_text(), "# Winner\n")
+        self.assertEqual(self.cli("backlog", "read", "--hub", self.hub)["sha256"], hashlib.sha256(b"# Winner\n").hexdigest())
+
+    def test_control_and_backlog_symlinks_are_rejected(self):
+        registry = self.hub / ".git/wf/state.json"
+        outside = self.hub.parent / "outside.json"
+        outside.write_bytes(registry.read_bytes())
+        registry.unlink()
+        registry.symlink_to(outside)
+        self.cli("status", "--project", self.hub, ok=False)
+        registry.unlink()
+        registry.write_bytes(outside.read_bytes())
+        backlog = self.hub / "docs/BACKLOG.md"
+        outside_md = self.hub.parent / "outside.md"
+        outside_md.write_text("untouched\n")
+        backlog.unlink()
+        backlog.symlink_to(outside_md)
+        self.cli("backlog", "read", "--hub", self.hub, ok=False)
+        self.assertEqual(outside_md.read_text(), "untouched\n")
+
+    def test_task_input_and_foreign_checkout_are_rejected(self):
+        self.cli("start", "--hub", self.hub, "--task", "../escape", "--target", "develop", ok=False)
+        record = self.start("T1_one")
+        self.cli("start", "--hub", record["worktree"], "--task", "T2_two", "--target", "develop", ok=False)
+        self.git("worktree", "add", "-b", "unregistered", str(self.hub.parent / "foreign"))
+        self.cli("status", "--project", self.hub.parent / "foreign", ok=False)
+
+    def test_existing_user_branch_and_partial_start_are_preserved(self):
+        self.git("branch", "wf/T1_one")
+        self.start_error("T1_one")
+        self.assertEqual(self.git("rev-parse", "wf/T1_one"), self.git("rev-parse", "HEAD"))
+        path = self.hub / ".git/wf/state.json"
+        state = json.loads(path.read_text())
+        state["tasks"]["T2_two"] = {"state": "preparing", "worktree": str(self.hub / ".git/wf/worktrees/T2_two"), "branch": "wf/T2_two", "target": "develop", "base": self.git("rev-parse", "HEAD")}
+        path.write_text(json.dumps(state))
+        self.assertIn("interrupted", self.start_error("T2_two"))
+
+    def start_error(self, task):
+        return self.cli("start", "--hub", self.hub, "--task", task, "--target", "develop", ok=False)
+
+    def test_concurrent_ownership_has_one_winner(self):
+        processes = [subprocess.Popen(
+            [sys.executable, str(SCRIPT), "lock", "--hub", str(self.hub),
+             "--resource", "T1_one", "--owner", token],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            for token in ("one", "two")]
+        codes = []
+        for process in processes:
+            output, error = process.communicate(timeout=10)
+            self.assertNotIn("Traceback", error)
+            codes.append(process.returncode)
+        self.assertEqual(sorted(codes), [0, 2])
+
+    def queue(self, action, task="T1_one", owner="one", ticket=None, ok=True):
+        args = ["queue", action, "--hub", self.hub, "--task", task, "--owner", owner]
+        if ticket is not None:
+            args += ["--ticket", ticket]
+        return self.cli(*args, ok=ok)
+
+    def edit_queue(self, edit):
+        path = self.hub / ".git/wf/state.json"
+        state = json.loads(path.read_text())
+        edit(state)
+        path.write_text(json.dumps(state))
+
+    def test_queue_fifo_duplicate_and_atomic_acquire(self):
+        for task in ("T1_one", "T2_two", "T3_three"):
+            self.start(task)
+        first = self.queue("enqueue")
+        self.assertEqual(self.queue("enqueue")["ticket"], first["ticket"])
+        second = self.queue("enqueue", "T2_two", "two")
+        third = self.queue("enqueue", "T3_three", "three")
+        self.assertEqual([first["position"], second["position"], third["position"]], [1, 2, 3])
+        self.assertIn("queued", self.queue("enqueue", owner="other", ok=False))
+        self.assertIn("queue", self.cli("lock", "--hub", self.hub, "--resource", "integration", "--owner", "bypass", ok=False))
+        self.assertEqual(self.queue("acquire", "T2_two", "two", second["ticket"])["status"], "waiting")
+        self.cli("lock", "--hub", self.hub, "--resource", "task-T1_one", "--owner", "editor")
+        self.assertEqual(self.queue("acquire", ticket=first["ticket"])["status"], "waiting")
+        state = json.loads((self.hub / ".git/wf/state.json").read_text())
+        self.assertNotIn("integration", state["owners"])
+        self.cli("unlock", "--hub", self.hub, "--resource", "task-T1_one", "--owner", "editor")
+        self.assertEqual(self.queue("acquire", ticket=first["ticket"])["status"], "acquired")
+        self.assertEqual(self.queue("acquire", ticket=first["ticket"])["status"], "acquired")
+        self.assertEqual(self.queue("acquire", "T2_two", "two", second["ticket"])["status"], "waiting")
+        for task, owner, ticket in (("T1_one", "one", first["ticket"]), ("T2_two", "two", second["ticket"]), ("T3_three", "three", third["ticket"])):
+            if owner != "one":
+                self.assertEqual(self.queue("acquire", task, owner, ticket)["status"], "acquired")
+            for resource in ("integration", "task-" + task):
+                self.cli("unlock", "--hub", self.hub, "--resource", resource, "--owner", owner)
+
+    def test_queue_expiry_renewal_cancel_and_active_lock_preservation(self):
+        self.start("T1_one")
+        self.start("T2_two")
+        first = self.queue("enqueue")
+        second = self.queue("enqueue", "T2_two", "two")
+        self.assertIn("owner", self.queue("cancel", owner="foreign", ticket=first["ticket"], ok=False))
+        def shorten(state):
+            state["integration_queue"]["entries"][1]["expires_at"] -= 60
+        self.edit_queue(shorten)
+        renewed = self.queue("acquire", "T2_two", "two", second["ticket"])
+        self.assertEqual(renewed["deadline"], second["deadline"])
+        self.assertGreater(renewed["expires_at"], second["expires_at"] - 10)
+        self.assertEqual(renewed["status"], "waiting")
+        def expire(state):
+            state["integration_queue"]["entries"][0]["expires_at"] = state["integration_queue"]["entries"][0]["created_at"]
+        self.edit_queue(expire)
+        self.assertEqual(self.queue("acquire", ticket=first["ticket"])["status"], "expired")
+        self.assertEqual(self.queue("acquire", "T2_two", "two", second["ticket"])["status"], "acquired")
+        self.assertEqual(self.queue("cancel", "T2_two", "two", second["ticket"])["status"], "acquired")
+        self.assertIn("owned", self.cli("lock", "--hub", self.hub, "--resource", "integration", "--owner", "other", ok=False))
+
+    def test_queue_timeout_and_status_are_read_only(self):
+        self.start("T1_one")
+        first = self.queue("enqueue")
+        def timeout(state):
+            entry = state["integration_queue"]["entries"][0]
+            for field in ("created_at", "expires_at", "deadline"):
+                entry[field] -= 901
+        self.edit_queue(timeout)
+        path = self.hub / ".git/wf/state.json"
+        before = path.read_bytes()
+        self.assertEqual(self.queue("status")["entries"], [])
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(self.queue("acquire", ticket=first["ticket"])["status"], "expired")
+        new = self.queue("enqueue", owner="new")
+        self.assertGreater(new["ticket"], first["ticket"])
+        self.assertEqual(self.queue("cancel", owner="new", ticket=new["ticket"])["status"], "cancelled")
+        self.assertEqual(self.queue("cancel", owner="new", ticket=new["ticket"])["status"], "absent")
+
+    def test_queue_renewal_never_extends_original_deadline(self):
+        import time
+        self.start("T1_one")
+        self.cli("lock", "--hub", self.hub, "--resource", "integration", "--owner", "busy")
+        first = self.queue("enqueue")
+        def near_deadline(state):
+            entry = state["integration_queue"]["entries"][0]
+            entry.update(created_at=time.time() - 890, deadline=time.time() + 9,
+                         expires_at=time.time() + 5)
+        self.edit_queue(near_deadline)
+        renewed = self.queue("acquire", ticket=first["ticket"])
+        self.assertEqual(renewed["status"], "waiting")
+        self.assertEqual(renewed["expires_at"], renewed["deadline"])
+        self.assertEqual(self.queue("enqueue")["deadline"], renewed["deadline"])
+
+    def test_queue_revalidates_binding_and_returns_current_target(self):
+        self.start("T1_one")
+        first = self.queue("enqueue")
+        (self.hub / "shared.txt").write_text("new target\n")
+        self.git("add", "shared.txt")
+        self.git("commit", "-m", "target advanced")
+        acquired = self.queue("acquire", ticket=first["ticket"])
+        self.assertEqual(acquired["target_head"], self.git("rev-parse", "HEAD"))
+        for resource in ("integration", "task-T1_one"):
+            self.cli("unlock", "--hub", self.hub, "--resource", resource, "--owner", "one")
+        second = self.queue("enqueue", owner="two")
+        worktree = self.hub / ".git/wf/worktrees/T1_one"
+        self.git("switch", "-c", "tampered", cwd=worktree)
+        self.assertIn("branch", self.queue("acquire", owner="two", ticket=second["ticket"], ok=False))
+        self.assertNotIn("integration", json.loads((self.hub / ".git/wf/state.json").read_text())["owners"])
+
+    def test_queue_malformed_state_fails_closed(self):
+        self.start("T1_one")
+        self.queue("enqueue")
+        path = self.hub / ".git/wf/state.json"
+        original = path.read_bytes()
+        for invalid in ([], {"next_ticket": 1, "entries": "bad"}, {"next_ticket": True, "entries": []}):
+            state = json.loads(original)
+            state["integration_queue"] = invalid
+            path.write_text(json.dumps(state))
+            before = path.read_bytes()
+            self.queue("status", ok=False)
+            self.assertEqual(path.read_bytes(), before)
+        path.write_bytes(original)
+
+    def test_queue_concurrent_enqueue_and_acquire_have_one_fifo_winner(self):
+        tasks = ("T1_one", "T2_two", "T3_three")
+        for task in tasks:
+            self.start(task)
+        def processes(action, requests):
+            jobs = []
+            for task, owner, ticket in requests:
+                args = [sys.executable, str(SCRIPT), "queue", action, "--hub", str(self.hub),
+                        "--task", task, "--owner", owner]
+                if ticket is not None:
+                    args += ["--ticket", str(ticket)]
+                jobs.append(subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
+            results = []
+            for job in jobs:
+                output, error = job.communicate(timeout=10)
+                self.assertEqual(job.returncode, 0, error)
+                results.append(json.loads(output))
+            return results
+        queued = processes("enqueue", [(task, task, None) for task in tasks])
+        self.assertEqual(sorted(entry["ticket"] for entry in queued), [1, 2, 3])
+        replies = processes("acquire", [(e["task"], e["owner"], e["ticket"]) for e in queued])
+        winners = [entry for entry in replies if entry["status"] == "acquired"]
+        self.assertEqual(len(winners), 1)
+        self.assertEqual(winners[0]["ticket"], 1)
+        owners = json.loads((self.hub / ".git/wf/state.json").read_text())["owners"]
+        self.assertEqual(owners, {"integration": winners[0]["owner"],
+                                  "task-" + winners[0]["task"]: winners[0]["owner"]})
+
+    def test_short_control_contention_waits_then_succeeds(self):
+        import fcntl
+        import time
+        with (self.hub / ".git/wf/guard").open("rb") as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            process = subprocess.Popen([sys.executable, str(SCRIPT), "status", "--project", str(self.hub), "--all"],
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            time.sleep(0.2)
+            self.assertIsNone(process.poll())
+            fcntl.flock(guard, fcntl.LOCK_UN)
+            output, error = process.communicate(timeout=10)
+        self.assertEqual(process.returncode, 0, error)
+        self.assertEqual(json.loads(output)["tasks"], {})
+
+    def test_dirty_hub_inputs_are_not_copied_or_changed(self):
+        (self.hub / "shared.txt").write_text("user work\n")
+        (self.hub / "local-secret").write_text("not an input\n")
+        record = self.start("T1_one")
+        worktree = Path(record["worktree"])
+        self.assertEqual((worktree / "shared.txt").read_text(), "base\n")
+        self.assertFalse((worktree / "local-secret").exists())
+        self.assertEqual((self.hub / "shared.txt").read_text(), "user work\n")
+
+    def test_list_and_finish_keep_worktree_but_exclude_closed_from_selection(self):
+        first = self.start("T1_one")
+        self.start("T2_two")
+        self.assertEqual(set(self.cli("status", "--project", self.hub, "--all")["tasks"]), {"T1_one", "T2_two"})
+        owner = ("--hub", self.hub, "--resource", "task-T1_one", "--owner", "coordinator")
+        self.cli("lock", *owner)
+        commit = self.git("rev-parse", "HEAD")
+        finish = ("finish", "--hub", self.hub, "--task", "T1_one", "--owner", "coordinator", "--commit", commit)
+        self.cli(*finish, ok=False)
+        archive = self.hub / ".gwf/archive/T1_one"
+        archive.mkdir(parents=True)
+        self.cli("finish", "--hub", self.hub, "--task", "T1_one", "--owner", "wrong", "--commit", commit, ok=False)
+        closed = self.cli(*finish)
+        self.assertEqual(closed["lifecycle"], "closed")
+        self.assertEqual(closed["result_commit"], commit)
+        self.assertTrue(Path(first["worktree"]).is_dir())
+        self.assertEqual(self.cli("status", "--project", self.hub)["task"], "T2_two")
+        self.assertEqual(self.cli("status", "--project", self.hub, "--task", "T1_one")["lifecycle"], "closed")
+        self.cli("unlock", *owner)
+        self.start_error("T1_one")
+
+    def test_malformed_registry_and_tampered_binding_fail_closed(self):
+        self.start("T1_one")
+        path = self.hub / ".git/wf/state.json"
+        original = json.loads(path.read_text())
+        for malformed in ([], {"schema": 1}, {**original, "tasks": []}):
+            path.write_text(json.dumps(malformed))
+            self.assertNotIn("Traceback", self.cli("status", "--project", self.hub, ok=False))
+        for field, value in (("branch", "develop"), ("target", "other"), ("base", "abc")):
+            state = json.loads(json.dumps(original))
+            state["tasks"]["T1_one"][field] = value
+            path.write_text(json.dumps(state))
+            self.cli("status", "--project", self.hub, "--task", "T1_one", ok=False)
+
+    def test_shared_state_busy_fails_without_waiting(self):
+        import fcntl
+        with (self.hub / ".git/wf/guard").open("r+") as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertIn("busy", self.cli("backlog", "read", "--hub", self.hub, ok=False))
+
+    def test_all_status_preserves_healthy_tasks_when_another_start_is_interrupted(self):
+        healthy = self.start("T1_one")
+        path = self.hub / ".git/wf/state.json"
+        state = json.loads(path.read_text())
+        state["tasks"]["T2_two"] = {**healthy, "state": "preparing", "branch": "wf/T2_two",
+                                   "worktree": str(self.hub / ".git/wf/worktrees/T2_two")}
+        path.write_text(json.dumps(state))
+        before = path.read_bytes()
+        result = self.cli("status", "--project", self.hub, "--all")
+        self.assertEqual(result["tasks"], {"T1_one": healthy})
+        self.assertIn("interrupted", result["errors"]["T2_two"])
+        self.assertEqual(path.read_bytes(), before)
+        self.cli("status", "--project", self.hub, "--task", "T2_two", ok=False)
+        self.assertEqual(self.cli("status", "--project", self.hub, "--task", "T1_one")["task"], "T1_one")
+        state["tasks"]["T3_invalid"] = []
+        path.write_text(json.dumps(state))
+        result = self.cli("status", "--project", self.hub, "--all")
+        self.assertEqual(set(result["tasks"]), {"T1_one"})
+        self.assertEqual(set(result["errors"]), {"T2_two", "T3_invalid"})
+        self.assertEqual(self.cli("status", "--project", self.hub, "--task", "T1_one")["task"], "T1_one")
+        self.cli("status", "--project", self.hub, "--task", "T3_invalid", ok=False)
+
+    def test_preflight_accepts_existing_checkout_without_initializing_wf(self):
+        project = self.hub.parent / "legacy"
+        self.git("clone", "--no-hardlinks", str(self.hub), str(project))
+        (project / "user.txt").write_text("preserve untracked work\n")
+        before = {str(p.relative_to(project)): p.read_bytes() for p in project.rglob("*") if p.is_file()}
+        result = self.cli("preflight", "--project", project)
+        self.assertEqual(result, {"project": str(project), "head": self.git("rev-parse", "HEAD", cwd=project)})
+        after = {str(p.relative_to(project)): p.read_bytes() for p in project.rglob("*") if p.is_file()}
+        self.assertEqual(after, before)
+        self.assertFalse((project / ".git/wf").exists())
+        self.assertFalse((project / ".gwf").exists())
+
+    def test_preflight_refuses_plain_empty_and_bare_repositories_without_writes(self):
+        plain = self.hub.parent / "plain"
+        plain.mkdir()
+        (plain / "user.txt").write_text("preserve\n")
+        self.assertIn("Git working tree", self.cli("preflight", "--project", plain, ok=False))
+        self.assertEqual({p.name for p in plain.iterdir()}, {"user.txt"})
+        self.git("init", str(plain))
+        self.assertIn("HEAD commit", self.cli("preflight", "--project", plain, ok=False))
+        self.assertFalse((plain / ".git/wf").exists())
+        self.assertFalse((plain / ".gwf").exists())
+        bare = self.hub.parent / "bare.git"
+        self.git("clone", "--bare", str(self.hub), str(bare))
+        self.assertIn("Git working tree", self.cli("preflight", "--project", bare, ok=False))
+
+    def test_preflight_accepts_linked_and_detached_worktrees(self):
+        worktree = self.hub.parent / "candidate"
+        self.git("worktree", "add", "--detach", str(worktree))
+        result = self.cli("preflight", "--project", worktree)
+        self.assertEqual(result["project"], str(worktree))
+        self.assertEqual(result["head"], self.git("rev-parse", "HEAD"))
+        self.assertFalse((worktree / ".gwf").exists())
+
+    def test_preflight_blocks_broken_git_metadata_and_ignores_foreign_git_selectors(self):
+        plain = self.hub.parent / "plain"
+        plain.mkdir()
+        result = subprocess.run([sys.executable, str(SCRIPT), "preflight", "--project", str(plain)],
+                                env={**os.environ, "GIT_DIR": str(self.hub / ".git"), "GIT_WORK_TREE": str(self.hub)},
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("Git working tree", result.stderr)
+        config = self.hub / ".git/config"
+        config.write_text("[malformed\n")
+        self.assertIn("Git working tree", self.cli("preflight", "--project", self.hub, ok=False))
+        self.assertEqual(config.read_text(), "[malformed\n")
+
+    def test_preflight_does_not_require_posix_locking(self):
+        script = "import runpy,sys; sys.modules['fcntl']=None; sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name='__main__')"
+        result = subprocess.run([sys.executable, "-c", script, str(SCRIPT), "preflight", "--project", str(self.hub)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["project"], str(self.hub))
+        project = self.hub.parent / "no-posix"
+        self.git("clone", "--no-hardlinks", str(self.hub), str(project))
+        result = subprocess.run([sys.executable, "-c", script, str(SCRIPT), "init", "--hub", str(project),
+                                 "--target", "develop"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("POSIX", result.stderr)
+        self.assertFalse((project / ".git/wf").exists())
+
+    def test_preflight_missing_git_executable_does_not_create_project_state(self):
+        project = self.hub.parent / "no-git"
+        project.mkdir()
+        (project / "user.txt").write_text("preserve\n")
+        result = subprocess.run([sys.executable, str(SCRIPT), "preflight", "--project", str(project)],
+                                env={**os.environ, "PATH": str(project)}, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("WF requires Git", result.stderr)
+        self.assertEqual({p.name for p in project.iterdir()}, {"user.txt"})
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root bypasses file mode restrictions")
+    def test_state_reads_work_without_write_permission(self):
+        control = self.hub / ".git/wf"
+        guard, state = control / "guard", control / "state.json"
+        paths = (control, guard, state)
+        modes = [p.stat().st_mode & 0o777 for p in paths]
+        before = (guard.read_bytes(), state.read_bytes(), guard.stat().st_ino, guard.stat().st_mtime_ns,
+                  {p.name for p in control.iterdir()})
+        try:
+            control.chmod(0o500)
+            guard.chmod(0o400)
+            state.chmod(0o400)
+            self.assertEqual(self.cli("status", "--project", self.hub, "--all")["tasks"], {})
+            self.assertEqual(self.cli("backlog", "read", "--hub", self.hub)["text"], "# Backlog\n")
+            self.cli("lock", "--hub", self.hub, "--resource", "task-T1_one", "--owner", "writer", ok=False)
+            after = (guard.read_bytes(), state.read_bytes(), guard.stat().st_ino, guard.stat().st_mtime_ns,
+                     {p.name for p in control.iterdir()})
+            self.assertEqual(before, after)
+        finally:
+            for path, mode in zip(paths, modes):
+                path.chmod(mode)
+
+    def test_shared_readers_coexist_and_exclude_state_and_backlog_writers(self):
+        import fcntl
+        control = self.hub / ".git/wf"
+        state = (control / "state.json").read_bytes()
+        backlog = (self.hub / "docs/BACKLOG.md").read_bytes()
+        snapshot = self.cli("backlog", "read", "--hub", self.hub)
+        update = self.hub.parent / "update.md"
+        update.write_text("# Must not be written\n")
+        with (control / "guard").open("rb") as reader:
+            fcntl.flock(reader, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            self.cli("status", "--project", self.hub, "--all")
+            self.cli("backlog", "read", "--hub", self.hub)
+            self.assertIn("busy", self.cli("lock", "--hub", self.hub, "--resource", "task-T1_one",
+                                            "--owner", "writer", ok=False))
+            self.assertIn("busy", self.cli("backlog", "write", "--hub", self.hub,
+                                            "--expected", snapshot["sha256"], "--input", update, ok=False))
+        self.assertEqual((control / "state.json").read_bytes(), state)
+        self.assertEqual((self.hub / "docs/BACKLOG.md").read_bytes(), backlog)
+        self.cli("lock", "--hub", self.hub, "--resource", "task-T1_one", "--owner", "writer")
+        self.cli("backlog", "write", "--hub", self.hub, "--expected", snapshot["sha256"], "--input", update)
+
+    def test_exclusive_writer_blocks_status_and_backlog_readers(self):
+        import fcntl
+        with (self.hub / ".git/wf/guard").open("rb") as writer:
+            fcntl.flock(writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertIn("busy", self.cli("status", "--project", self.hub, "--all", ok=False))
+            self.assertIn("busy", self.cli("backlog", "read", "--hub", self.hub, ok=False))
+
+    def test_read_commands_do_not_recreate_missing_guard(self):
+        control = self.hub / ".git/wf"
+        state = (control / "state.json").read_bytes()
+        (control / "guard").unlink()
+        self.assertIn("guard", self.cli("status", "--project", self.hub, "--all", ok=False))
+        self.assertFalse((control / "guard").exists())
+        self.assertIn("guard", self.cli("backlog", "read", "--hub", self.hub, ok=False))
+        self.assertFalse((control / "guard").exists())
+        self.assertEqual((control / "state.json").read_bytes(), state)
+
+
+if __name__ == "__main__":
+    unittest.main()

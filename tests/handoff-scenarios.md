@@ -1,0 +1,20 @@
+# WF handoff scenarios
+
+Use these as realistic instruction-following scenarios; they are not executed by
+the string-based package validator. Unless stated otherwise all normal readiness,
+permissions and scope checks pass.
+
+| Situation | Required outcome |
+|---|---|
+| Done task, intact exact archived evidence and unchanged candidate | Submit can read only its four task reports and prepare that candidate. |
+| Post-check task file edited, added, removed, or mode changed | Stop before commit; old verification is stale. |
+| Archived pre-contract task lacks unrecoverable evidence, no known mismatch | Manually inspect, disclose limitation, and require separate explicit confirmation. |
+| Known evidence mismatch, even with user accepting a missing-evidence exception | Stop; the legacy exception does not override a known mismatch. |
+| Fully accepted non-blocking risk, no blockers | Preserve acceptance and consequences; check may clean and archive. |
+| Unaccepted risk, blocking finding, or stale evidence | Do not close or submit. |
+| Dependency Done | Start or resume is allowed after other gates. |
+| Dependency Open, absent, duplicated, malformed, self-reference, or reachable cycle | Stop before writes and report the blocking dependency. |
+| Unrelated staged file with its own unstaged edits | Isolate the task commit; preserve the unrelated index and working bytes. |
+| Partially staged task path or unsafe index reconciliation | Stop before commit when detectable; never push if reconciliation fails. |
+| Merged PR with proven WF-created temporary branch and atomic matching-SHA delete | Cleanup may proceed subject to the existing protection checks. |
+| Old PR, unknown provenance, fork, changed SHA, or no atomic conditional deletion | Keep the branch and report the reason. |

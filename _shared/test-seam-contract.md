@@ -1,0 +1,14 @@
+# WF Test Seam Contract
+
+For non-trivial behavior, record the highest practical public interface and the
+observable behavior in the owning `TASKS.md` item before writing a test.
+
+- A bug or feature slice needs one failing behavior test or red-capable command
+  before implementation. Implement the minimum change, run the targeted check,
+  and repeat by vertical slice. Record the command and result in `VERIFY.md`.
+  Refactoring follows a green behavior change.
+- Tests observe behavior through the declared seam; they do not mock private
+  collaborators, assert implementation details, or recompute expected values.
+- A behavior-preserving refactor may reuse an existing green public-seam test.
+- When a suitable seam or red loop is impossible, record the reason and the
+  limitation in `VERIFY.md`; do not claim equivalent coverage.
