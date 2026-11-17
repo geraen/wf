@@ -18,6 +18,10 @@
 
 ## Unreleased
 
+- Isolate evidence test fixtures with their own Git repositories so unrelated
+  metadata in a cloud temporary-directory ancestor cannot affect snapshots.
+  Keep production tracking/ignore checks and corrupt-repository rejection intact.
+
 - Read status/backlog with an existing read-only shared guard; preserve exclusive
   writers, contention and fail-closed missing/unsafe state.
 - Distinguish runtime access errors from explicit approval denials; request narrow

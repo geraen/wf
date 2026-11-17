@@ -18,6 +18,9 @@ class EvidenceTests(unittest.TestCase):
         self.directory = Path(self.temp.name).resolve()
         self.root = self.directory / "repo"
         self.root.mkdir()
+        # Own the Git boundary: cloud temp roots may contain unrelated or broken
+        # .git metadata. Never inherit its tracking/ignore state in fixtures.
+        self.git("init")
         self.scope = self.write("scope.json", {"schema": 1, "candidate": ["a"], "context": []})
         (self.root / "a").write_bytes(b"\x00\xffbinary\n")
 
@@ -42,6 +45,7 @@ class EvidenceTests(unittest.TestCase):
         first = self.snapshot()
         other = self.directory / "other"
         other.mkdir()
+        subprocess.run(["git", "-C", str(other), "init"], check=True, capture_output=True)
         (other / "a").write_bytes((self.root / "a").read_bytes())
         os.chmod(other / "a", (self.root / "a").stat().st_mode & 0o777)
         self.assertEqual(first["sha256"], self.snapshot(other)["sha256"])
