@@ -128,11 +128,13 @@ code, registry, locks, local archives or journals.
 For a registered task `$wf check` before integration validates readiness only.
 On pass set `Phase: ready-to-integrate`, keep Open/in-progress and all review
 inputs, and suggest `$wf integrate <directory-key>`. It does not archive or clean
-review files. `$wf run` immediately invokes `$wf integrate` for its current task.
+review files. An autonomous caller immediately invokes `$wf integrate`; a direct
+manual check returns the suggestion, under
+`phase-lifecycle.md#execution-intent-and-continuation`.
 
-`$wf integrate`, or `$wf run` for its current registered task, authorizes local
-preparation, one squash commit and
-publication to the recorded target. It never pushes, creates a PR, rebases a
+Local integration consent comes from the approved autonomous task or a direct
+integrate/run request under `consent-policy.md`: preparation, one squash commit
+and publication to the recorded local target. It never pushes, creates a PR, rebases a
 published branch, or deletes a task branch/worktree. Follow
 `../wf-integrate/SKILL.md`. Done, artifact cleanup and archival remain owned by
 `$wf check`, called within the integration transaction only after the code is

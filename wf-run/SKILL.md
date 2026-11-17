@@ -7,6 +7,11 @@ description: "Implement $wf run: drive an active feature through its adaptive wo
 
 Enter through `../_shared/phase-lifecycle.md` in each new context.
 
+Use this loop for autonomous execution selected by
+`../_shared/phase-lifecycle.md#execution-intent-and-continuation`, including
+approved implementation/fixes with implicit WF. A literal `$wf run` is not
+required. A direct manual phase invocation does not enter this loop.
+
 Load each selected phase only when its lifecycle transition is ready. Use
 `../_shared/artifact-contract.md` for shared report fields,
 `../_shared/parallel-policy.md` for implementation scheduling, and
@@ -71,8 +76,9 @@ publication authorization may continue to submit; run itself grants no push.
 ## Terminal states
 
 For the current registered task, a passing readiness check proceeds directly to
-`$wf integrate <directory-key>`. Invoking `$wf run` authorizes the local squash
-commit, target update and check-owned closeout under the integration contract.
+`$wf integrate <directory-key>`. Autonomous task approval authorizes the local
+squash commit, configured target update and check-owned closeout under the
+integration and consent contracts; do not request a separate command launch.
 Follow that contract through completion or its stated stopping and recovery
 conditions; report the exact outcome and next action. On ordinary integration
 contention, follow the agent-serviced FIFO wait in the integration contract and
@@ -85,5 +91,6 @@ For legacy tasks, only finish the response when the feature is archived by a rea
 accepted non-blocking-risk `$wf check`,
 or when a Tier C action, missing product input, conflicting task files, likely
 secrets, or the retry limit stops safe progress. Report the exact terminal
-state and next action. `$wf run` does not call `$wf submit`: local commits and
-remote publication remain explicitly requested work.
+state and next action. The run itself grants no remote publication consent.
+When publication is already authorized for this repository, continue through
+the authorized submit operation; otherwise stop at that consent boundary.

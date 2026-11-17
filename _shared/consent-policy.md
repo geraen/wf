@@ -1,9 +1,11 @@
 # WF Consent Policy
 
-For registered tasks `$wf integrate <id>`, or `$wf run` for its current task,
-explicitly authorizes local candidate
-preparation, the task squash commit, target update and check-owned closeout under
-`multi-task-contract.md`. It does not authorize push, PR creation or deletion of
+Autonomous execution under `phase-lifecycle.md#execution-intent-and-continuation`
+authorizes the agreed task's complete local cycle, including candidate
+preparation, the task squash commit, configured target update and check-owned
+closeout under `multi-task-contract.md`. No separate integrate invocation is
+required. Direct `$wf integrate <id>` and `$wf run` grant the same local scope;
+manually invoked individual phases retain their documented boundary. It does not authorize push, PR creation or deletion of
 worktrees/branches. An already authorized task may create its local isolation
 worktree/branch without another product approval. Capacity fallback is automatic. The authorized integration includes its bounded
 FIFO wait and subsequent fresh readiness checks; contention does not require

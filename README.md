@@ -10,6 +10,18 @@ WF v2 runs a small task lightly and a risky or multi-layer feature fully.
 It keeps local execution safe, leaves remote actions behind consent boundaries,
 and keeps only artifacts with a current consumer in the active scan path.
 
+## Execution intent
+
+WF continues autonomously when the user approves an agreed implementation or
+fix, even when WF was selected implicitly and no `$wf run` was typed. It launches
+authorized next phases itself through local integration and closeout in the
+project's configured target. It asks only at real decisions or consent gates.
+A directly invoked individual phase or an explicit stepwise/stop request keeps
+that boundary; internal phase commands never turn an autonomous run into manual
+execution. `$wf run` remains the explicit autonomous entry. Read-only requests
+and bug reports alone grant no implementation consent. See
+`_shared/phase-lifecycle.md#execution-intent-and-continuation`.
+
 ## Commands
 
 | Command | Purpose |
@@ -79,8 +91,9 @@ row-scoped freshness, integration recovery and legacy compatibility. Existing
 unregistered Git tasks stay where they are; directories without Git are unsupported.
 
 A passing check leaves a registered task `ready-to-integrate` and keeps its
-review inputs. `$wf run` continues automatically with integration for its current
-registered task; `$wf integrate <id>` can also be invoked directly. Integration
+review inputs. Autonomous execution immediately continues with integration;
+a manual check reports the next command. `$wf integrate <id>` can also be
+invoked directly. Integration
 checks the combined result against
 the current target, creates one local squash commit, then invokes check-owned
 closeout. Conflicts preserve work and block only that task. No push, PR or

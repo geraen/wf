@@ -6,9 +6,9 @@ and user policy: an explicit WF exception authorizes these local branches withou
 asking again, while final commits still go to the recorded target (develop when
 specified). A blanket separate-branch prohibition without such an exception
 remains a blocker requiring user direction; this skill cannot override it.
-Never publish these branches automatically. `$wf integrate`, or `$wf run` for
-its current registered task, authorizes its local squash commit and expected-HEAD
-target update, never push. Preserve user index
+Never publish these branches automatically. An approved autonomous task or
+direct integrate/run request authorizes its local squash commit and expected-HEAD
+target update under `consent-policy.md`, never push. Preserve user index
 and files. Hub-dirty exceptions are proved WF-owned backlog row edits and
 unrelated unstaged generated output established under `wf-integrate/SKILL.md`;
 exclude and preserve the latter, and reconcile backlog rows under the integration

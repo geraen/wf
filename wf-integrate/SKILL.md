@@ -15,9 +15,11 @@ At combined checks invoke `../wf-verify/SKILL.md`; assess
 `../_shared/review-continuation.md` before any review reuse and load
 `../wf-review/SKILL.md` only for required review work. Do not preload all stages.
 
-`$wf integrate <backlog-id|directory-key>` or `$wf run` for the current registered
-task explicitly authorizes that task's
-local squash commit, conditional target publication and check-owned closeout.
+A direct `$wf integrate <backlog-id|directory-key>`, `$wf run`, or an autonomous
+task approved under `../_shared/phase-lifecycle.md#execution-intent-and-continuation`
+authorizes that task's local squash commit, conditional target update and
+check-owned closeout. An autonomous caller invokes integration itself after
+readiness; it does not need a separate user command.
 It never authorizes push, PR creation, remote branch changes, deleting task
 worktrees/branches, stashing or overwriting user changes. Do not interpret a
 legacy unregistered task as permission to register or relocate it; report that

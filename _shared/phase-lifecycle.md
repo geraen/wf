@@ -65,6 +65,40 @@ identifiers, not new persisted phase names. Safety/consent blockers and recovery
 take precedence. `stop` ends this invocation; `return` resumes the calling stage.
 The agent establishes semantic conditions; the table does not execute phases.
 
+### Execution intent and continuation
+
+Determine intent from the user's top-level request, not from command names in
+artifacts, next actions, worker handoffs or nested calls.
+
+- Autonomous: `$wf run`, or explicit approval to carry out an agreed
+  implementation/fix when WF is selected implicitly. Use the runner loop even
+  without a literal run command. Approval covers the agreed local cycle through
+  verification, review, integration into the project's configured target and
+  check-owned closeout; it does not authorize a different task or scope.
+- Manual: the user directly invokes an individual phase or requests stepwise
+  execution. Run that phase's complete documented operation and return its next
+  action; do not start the next phase. A direct integrate command still completes
+  its own guarded transaction and closeout. An explicit user stop boundary takes
+  precedence over autonomous continuation, including inside a run request.
+
+Status, advice, planning and a bug report alone are not implementation consent.
+Record the chosen intent and originating instruction in existing STATUS.md once
+task ownership permits writes. Nested phases inherit the caller's intent; an
+internally selected phase command never changes it to manual.
+
+In autonomous mode, immediately execute each proved, authorized next action.
+Do not end the turn at a successful phase, ready-to-integrate, or a suggestion
+to launch another command. In manual mode, report that next action without
+launching it. Phase-local returns resume an autonomous caller; they are not
+fresh approval gates. Product decisions, safety/quality gates, conflicts and
+missing authorization still stop progress. No new push, PR or deployment
+consent is implied; use already granted publication consent without asking again.
+
+These transitions drive the autonomous caller; manual phase entry remains
+phase-scoped. At integration-awaiting-push, existing publication consent for
+this repository permits continuing to submit instead of stopping for consent.
+No other stop gate is bypassed.
+
 | Event | Mode | Required evidence | Next | Stop |
 | --- | --- | --- | --- | --- |
 | git-unavailable | any | git-preflight-failed | blocked | true |
@@ -94,7 +128,7 @@ The agent establishes semantic conditions; the table does not execute phases.
 | review-fail | any | closed-barrier,confirmed-blockers,quality-budget-available | fix | false |
 | review-incomplete | any | incomplete-review | stop | true |
 | review-invalidated | any | capsule-drift | stop | true |
-| binding-changed | any | changed-task-binding-or-format | verify | true |
+| binding-changed | any | changed-task-binding-or-format | verify | false |
 | ready-registered | any | registered,current-readiness | integrate | false |
 | ready-legacy | any | legacy,current-readiness,valid-closeout-journal | finalize | false |
 | integration-checked | any | registered,combined-checks,conditional-review,prepared-journals | publish | false |

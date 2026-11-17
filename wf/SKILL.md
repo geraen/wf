@@ -45,6 +45,11 @@ are implementation modules, not separate documented commands.
 | `$wf verify` | `../wf-verify/SKILL.md` |
 | `$wf wayfinder` | `../wf-wayfinder/SKILL.md` |
 
+Apply `../_shared/phase-lifecycle.md#execution-intent-and-continuation` through
+the lifecycle entry: an implicitly selected WF for an approved end-to-end task
+uses `../wf-run/SKILL.md`, while a direct manual phase keeps its own boundary.
+Internal next-action commands do not require the user to invoke them again.
+
 For `$wf run #<id>`, the runner first uses the `Start a backlog item` procedure
 below, then continues automatically through local integration and closeout in the
 configured target branch; all start, resume and safety gates still apply.

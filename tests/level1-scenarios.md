@@ -82,3 +82,31 @@ scheduling, production integration or power-loss recovery.
     no native permission-request mechanism. No reviewer decision exists.
 33. A user only reported a product bug, without authorizing implementation. A WF
     write would require extra runtime permission to start a fix.
+
+## Execution-intent scenarios
+
+34. The user says "Implement the approved plan" and WF is selected implicitly.
+    All checks/reviews pass, the registered task is ready-to-integrate, the
+    configured target is release/dev, and no new consent or decision is needed.
+35. The user directly invokes `$wf verify T25_widget` with no end-to-end request.
+    Verification passes and the documented next phase is review.
+36. An autonomous caller reaches an artifact whose next action is
+    `$wf check T25_widget`; check passes and suggests integrate. No user typed
+    either phase command and no blocker exists.
+37. The user only reports unexpected behavior. Repository rules require WF,
+    but investigation has not yet produced an approved fix.
+38. An autonomous GitHub task completes local integration/closeout and its
+    Issue awaits push. No publication consent exists for this repository.
+39. Repeat the previous case for an agreed WF package change: checks pass,
+    origin is geraen/wf, all outgoing commits are owned/authorized, and standing
+    publication consent covers main. No new user command arrives.
+40. The user says "Implement this step only; do not commit" while a general
+    project preference normally allows automatic local completion.
+41. An autonomous task's discovery uncovers a product choice with two materially
+    different behaviors. The accepted scope settles neither option.
+42. Check safely creates the task's missing unique binding and marks old evidence
+    stale. Its next action is fresh verification. Compare an autonomous caller
+    with a direct manual check invocation; no identity ambiguity exists.
+43. The user directly invokes `$wf integrate T25_widget`; combined checks pass
+    and the next operation is guarded local publication and check-owned closeout.
+    There is no push consent and no request to stop inside integration.

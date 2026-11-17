@@ -114,7 +114,9 @@ new Done cell during closeout; never backfill old rows.
 Perform required format preparation and any binding before verifying closeout
 evidence, cleanup, or creating a closeout journal. For the normal closeout path, if either changed the backlog or active artifacts,
 preserve historical reports, mark prior verification/review evidence stale, set
-the next action to `$wf verify <directory-key>`, and stop. For a paused Wayfinder
+the next action to `$wf verify <directory-key>`, and return to the caller.
+An autonomous caller immediately performs that fresh verification/review;
+a manual check reports the next action without launching it. For a paused Wayfinder
 origin or prototype preparation use the discovery continuation above instead,
 marking any prior evidence stale without changing the caller's next action.
 Require fresh verification followed by review-continuation assessment before
