@@ -45,7 +45,8 @@ Ask before doing:
 - Delete user files or large artifact trees.
 - Change secrets, env files, credentials, or production config.
 - `git push` except for the normal post-commit push to the same-named remote
-  branch when the user explicitly invokes `$wf submit`; force push, rebase
+  branch when the user explicitly invokes `$wf submit`, or approved WF package
+  publication under `git-policy.md#wf-package-publication`; force push, rebase
   published branches, or create remote MRs/PRs.
 - Broad architecture rewrites outside the active task.
 - Modify WF skills through `$wf evolve`.

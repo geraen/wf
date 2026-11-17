@@ -17,6 +17,9 @@ this procedure without creating a project in the installed skills directory.
 3. Propose the smallest patch with problem, evidence, risk, and validation.
 4. Require explicit approval before changing skills.
 5. Record approved changes in `.gwf/evolutions/` and rerun the validator.
+6. For the WF package in `geraen/wf`, after all applicable checks pass, apply
+   the standing commit/push authorization in
+   `../_shared/git-policy.md#wf-package-publication`; do not ask again.
 
 Do not add infrastructure, vendor another skill package, or run GEPA without a
 separate explicit request and approval.

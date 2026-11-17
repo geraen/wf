@@ -58,5 +58,19 @@ the resulting commit to the same-named remote branch and set it as upstream;
 that command is explicit confirmation for this normal push. Use the configured
 push-remote precedence from `wf-submit`; if it is ambiguous, keep the commit
 and report the blocker. For other actions, push only after explicit
-confirmation. Never use force push unless the user explicitly asks for it and
-the risk is explained.
+confirmation or the standing WF package authorization below. Never use force
+push unless the user explicitly asks for it and the risk is explained.
+
+## WF package publication
+
+The user grants standing authorization across chats for the WF package itself:
+after explicitly agreed WF changes and successful applicable checks, commit only
+those changes and push to `main` in `https://github.com/geraen/wf` without another
+commit/push question. This also applies to the change recording this rule.
+Verify the package repository, origin fetch/push destination and outgoing commits
+before publication. Preserve unrelated staged/unstaged work and never publish
+unrelated commits. Verify the remote main SHA after push and report the commit.
+If checks fail, the destination differs, the remote diverges or unrelated work
+would be published, preserve the work and report the blocker; do not force push
+or rewrite history. This grants no consent for new changes, other projects,
+PR creation or bypassing runtime permissions.
