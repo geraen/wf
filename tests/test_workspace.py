@@ -50,6 +50,35 @@ class WorkspaceTests(unittest.TestCase):
     def start(self, task):
         return self.cli("start", "--hub", self.hub, "--task", task, "--target", "develop")
 
+    def test_dependencies_reject_shared_worktree_paths(self):
+        worktree = Path(self.start("T1_dependencies")["worktree"])
+        modules = worktree / "apps" / "api" / "node_modules"
+        modules.parent.mkdir(parents=True)
+        shared = self.hub / "node_modules"
+        (shared / ".bin").mkdir(parents=True)
+        (shared / ".pnpm").mkdir()
+        self.cli("dependencies", "--project", modules.parent)
+
+        modules.symlink_to(shared, target_is_directory=True)
+        error = self.cli("dependencies", "--project", worktree, ok=False)
+        self.assertIn(str(modules), error)
+        self.assertIn(str(shared), error)
+        modules.unlink()
+        modules.mkdir()
+
+        for name in (".bin", ".pnpm"):
+            with self.subTest(name=name):
+                path = modules / name
+                target = shared / name
+                path.symlink_to(target, target_is_directory=True)
+                error = self.cli("dependencies", "--project", worktree, ok=False)
+                self.assertIn(str(path), error)
+                self.assertIn(str(target), error)
+                path.unlink()
+                path.mkdir()
+
+        self.cli("dependencies", "--project", worktree)
+
     def test_two_tasks_isolate_files_and_indexes(self):
         first = Path(self.start("T1_one")["worktree"])
         second = Path(self.start("T2_two")["worktree"])

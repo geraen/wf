@@ -18,6 +18,9 @@
 
 ## Unreleased
 
+- Require checkout-local Node dependencies and check their resolved directories
+  before installs and tests in WF worktrees.
+
 - Isolate evidence test fixtures with their own Git repositories so unrelated
   metadata in a cloud temporary-directory ancestor cannot affect snapshots.
   Keep production tracking/ignore checks and corrupt-repository rejection intact.

@@ -23,6 +23,26 @@ project; hashing a bundle does not bypass the coordinator's project prerequisite
 Package validation and explicitly requested maintenance of installed WF skills
 are not project execution and do not require the skills directory to be a repo.
 
+## Worktree dependency isolation
+
+Every checkout used by WF, including temporary worker and combined-candidate
+worktrees, must install and use its own `node_modules`. Reuse the package
+manager's download cache. Never copy or symlink another checkout's
+`node_modules` or its generated contents, including `.bin` and `.pnpm`.
+
+Before each dependency install or project test command, the executing agent
+runs the installed `../scripts/wf_workspace.py` helper with
+`dependencies --project <actual-command-directory>` and gates the command on
+its success, for example with `&&`. Apply this in every phase and delegated
+worker, using the directory in which the command will actually run.
+Include this gate in every worker handoff that can install dependencies or run
+tests.
+The read-only helper checks the root and nested workspace packages for
+`node_modules`, `node_modules/.bin` and `node_modules/.pnpm`. Paths may be
+absent in a clean checkout. If a path resolves outside the checkout or cannot
+be resolved, stop before running the command and report the offending path.
+Use the existing consent policy for installation or cleanup.
+
 ## Tracker prerequisite
 
 After Git preflight resolve `tracker-adapter-contract.md#backend-selection`

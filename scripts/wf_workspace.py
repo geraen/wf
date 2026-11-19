@@ -63,6 +63,38 @@ def preflight(args):
     return {"project": str(project), "head": head}
 
 
+def dependencies(args):
+    state = preflight(args)
+    root = Path(state["project"])
+
+    def fail_walk(error):
+        raise error
+
+    for folder, dirs, files in os.walk(root, onerror=fail_walk):
+        if Path(folder) != root and (".git" in dirs or ".git" in files):
+            dirs.clear()
+            continue
+        if ".git" in dirs:
+            dirs.remove(".git")
+        if "node_modules" not in dirs and "node_modules" not in files:
+            continue
+        if "node_modules" in dirs:
+            dirs.remove("node_modules")
+        modules = Path(folder) / "node_modules"
+        for path in (modules, modules / ".bin", modules / ".pnpm"):
+            if path != modules and not path.is_symlink() and not path.exists():
+                continue
+            try:
+                target = path.resolve(strict=True)
+            except (OSError, RuntimeError) as error:
+                raise Blocked(f"cannot resolve dependency directory {path}: {error}") from error
+            if not target.is_relative_to(root) or target == root:
+                raise Blocked(f"dependency directory leaves worktree: {path} -> {target} (root: {root})")
+            if not target.is_dir():
+                raise Blocked(f"dependency path is not a directory: {path} -> {target}")
+    return state
+
+
 def control(project):
     project = checkout(project)
     common = git(project, "rev-parse", "--git-common-dir")
@@ -505,8 +537,9 @@ def finish(args):
 def parser():
     result = argparse.ArgumentParser(description=__doc__)
     commands = result.add_subparsers(dest="command", required=True)
-    command = commands.add_parser("preflight")
-    command.add_argument("--project", required=True)
+    for name in ("preflight", "dependencies"):
+        command = commands.add_parser(name)
+        command.add_argument("--project", required=True)
     for name in ("init", "start"):
         command = commands.add_parser(name)
         command.add_argument("--hub", required=True)
