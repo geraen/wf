@@ -1,12 +1,54 @@
 # WF v2 — adaptive local-first workflow
 
-WF requires Git and a working tree with an existing HEAD commit for every
+**English** · [Русский](README.ru.md)
+
+WF is a set of skills for coding agents. It takes a task from a backlog item
+through implementation, verification, review, and integration into the
+project's target branch. It records progress so the agent can resume the same
+task after a decision, blocker, or interruption.
+
+## How a task moves through WF
+
+```mermaid
+---
+config:
+  flowchart:
+    rankSpacing: 24
+    nodeSpacing: 24
+---
+flowchart TD
+    Request["Agreed task in the tracker"] --> Start["Validate and start or resume the task"]
+    Start --> Mode{"Which mode fits the task?"}
+    Mode -->|Light| Implement["Implement in the task worktree"]
+    Mode -->|Full| Plan["Clarify scope and plan the work"]
+    Plan --> Implement
+    Implement --> Quality["Verify, review, and check readiness"]
+    Quality --> Integrate["Integrate locally and archive reports"]
+    Integrate -->|Local tracker| Done["Mark the backlog item Done"]
+    Integrate -->|GitHub Issues| Pending["Issue awaits publication"]
+    Pending --> Submit["Submit with consent and verify the push"]
+    Submit --> Closed["Close the GitHub Issue"]
+```
+
+Start with `$wf` to inspect the project and use `$wf backlog` to find the task.
+For an agreed item, `$wf run #25` starts or resumes item 25 and continues through
+the authorized phases. The runner pauses when it reaches a decision, a blocker,
+or an action that needs authorization.
+
+Read the [workflow guide](docs/WORKFLOW.md) for the detailed flows, the worktree
+layout, and an example that follows one task through GitHub Issue closure.
+The [phase lifecycle](_shared/phase-lifecycle.md#transitions) defines the
+transitions shown here.
+
+## Project requirements
+
+WF requires Git and a working tree with an existing `HEAD` commit for every
 project command, including status and backlog. A missing/broken repository or
 initial commit stops before project changes; WF never initializes Git or commits
 automatically to satisfy this prerequisite. No remote is required for the local
 tracker; GitHub-backed task operations require GitHub access.
 
-WF v2 runs a small task lightly and a risky or multi-layer feature fully.
+WF v2 uses `light` for small tasks and `full` for risky or multi-layer features.
 It keeps local execution safe, leaves remote actions behind consent boundaries,
 and keeps only artifacts with a current consumer in the active scan path.
 
@@ -20,7 +62,7 @@ A directly invoked individual phase or an explicit stepwise/stop request keeps
 that boundary; internal phase commands never turn an autonomous run into manual
 execution. `$wf run` remains the explicit autonomous entry. Read-only requests
 and bug reports alone grant no implementation consent. See
-`_shared/phase-lifecycle.md#execution-intent-and-continuation`.
+the [execution intent rules](_shared/phase-lifecycle.md#execution-intent-and-continuation).
 
 ## Commands
 
@@ -52,7 +94,7 @@ UI prototypes run through the existing application at `/__prototype/t-{task_numb
 (for example `/__prototype/t-150`), using its real components, styles and theme.
 Accepted prototype code is developed into the normal screen; its temporary route
 and stubs are removed before final verify/review. Check later cleans only
-registered artifact scratch files and archives the brief PROTOTYPE.md with the
+registered artifact scratch files and archives the brief `PROTOTYPE.md` with the
 verdict and cleanup outcomes. Logic prototypes use project tooling without a route.
 
 ## Task tracker
@@ -74,23 +116,24 @@ historic completion proofs for dependencies, and leaves old reports untouched.
 It waits for active local tasks to finish. An existing GitHub backlog is never
 silently dropped or imported again from its generated view.
 
-After local integration the Issue stays open with `wf:awaiting-push`. Submit
+After local integration the Issue stays open with `wf:awaiting-push`. `submit`
 validates the exact task evidence and remote target ancestry before closing it.
 A failed push cannot close an Issue, and a failed closure can be resumed without
 another commit. This does not grant automatic push for other projects.
-See `_shared/tracker-adapter-contract.md` for ownership, recovery and identity.
+See the [tracker contract](_shared/tracker-adapter-contract.md) for ownership,
+recovery, and identity.
 The helper uses Python's standard library and existing GitHub authorization
 (`GITHUB_TOKEN`/`GH_TOKEN` or Git credential helper); it never saves tokens.
 
 ## Independent tasks and capacity
 
-New tasks use one private branch and linked worktree each; the primary checkout
-owns tracker binding, journals and the local overview. Multiple chats may edit overlapping paths without
-sharing files or index. Read `_shared/multi-task-contract.md` for ownership,
-row-scoped freshness, integration recovery and legacy compatibility. Existing
-unregistered Git tasks stay where they are; directories without Git are unsupported.
+Each new task has a private branch and linked worktree. The primary checkout owns
+the tracker binding, journals, and local overview. Different chats can edit the
+same paths in separate worktrees, each with its own files and index. Existing
+unregistered Git tasks stay in their current checkouts.
+[Independent task contract](_shared/multi-task-contract.md)
 
-A passing check leaves a registered task `ready-to-integrate` and keeps its
+A passing `check` leaves a registered task `ready-to-integrate` and keeps its
 review inputs. Autonomous execution immediately continues with integration;
 a manual check reports the next command. `$wf integrate <id>` can also be
 invoked directly. Integration
@@ -102,8 +145,8 @@ worktree deletion is implicit. Submit publishes the existing integration commit.
 Runtime capacity, including the coordinator and live descendants, bounds worker
 batches; it is never fixed at six. Unknown/unavailable capacity uses sequential
 fallback, explicitly labelled for review. Worktrees waiting for integration do
-not need live agents. See `_shared/agent-budget.md`; no cross-chat scheduler is
-provided.
+not need live agents. Coordination happens within the current run.
+[Worker capacity rules](_shared/agent-budget.md)
 
 Corrections use a pre-dispatch per-axis review plan rather than automatic full
 reruns. Bounded fixes may retain their worker for verification, followed by
@@ -115,7 +158,7 @@ Status and backlog reads use the existing control guard read-only with shared
 locking; they do not need write access merely to inspect WF state. Mutations
 still need exclusive locking and runtime write permission. Authorized access
 errors use the exact per-command approval flow; explicit denials and incomplete
-operations retain their stop/recovery rules. See `_shared/consent-policy.md`.
+operations retain their stop/recovery rules. [Consent policy](_shared/consent-policy.md)
 
 ## Storage
 
@@ -141,7 +184,9 @@ the remaining reports and decisions to the archive when the backlog row becomes
 Done. Reports stand alone without copied source bundles. Cleanup needs no commit and does not scan
 existing archives; `$wf submit` retains its existing role.
 
-Completed v2 artifacts move to the archive when their backlog row becomes Done.
+Completed v2 artifacts move to the archive during local closeout. With the local
+tracker, closeout marks the backlog item Done. With GitHub Issues, the Issue
+stays open until publication is verified.
 The router also archives completed v1 history without rewriting it. Migrate an
 active v1 feature with `$wf migrate <slug>` after confirmation.
 
@@ -155,8 +200,8 @@ Run `python3 scripts/validate_wf.py .` after editing the package.
 
 The lifecycle contract owns transitions and relocated rules. Phase commands load
 only their selected branch; legacy work is not migrated implicitly. Read-only
-wf_evidence operations create/compare canonical snapshots and observe pending
-operations without running phases. See `_shared/evidence-contract.md`.
+`wf_evidence` operations create and compare canonical snapshots and observe
+pending operations without running phases. [Evidence contract](_shared/evidence-contract.md)
 
 Run `python3 -m unittest discover -s tests -v` as well as the package validator.
 Structural validation checks routing, links and rule ownership, not prose meaning.
