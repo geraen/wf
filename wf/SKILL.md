@@ -78,14 +78,14 @@ route to backlog, without adding another top-level command.
    Read only the exact linked Wayfinder and its indexed decisions, applying the
    complete-index, association, hash and drift checks below. The index uses new
    Issue IDs after migration; historic associations stay explicitly legacy.
-3. Resolve/reuse only this issue's exact existing run. Create a dedicated
-   workspace for a new run and acquire normal task ownership. Use a fresh run
-   for an explicitly reopened issue, preserving its archived reports.
+3. Resolve/reuse only this issue's exact existing run. Classify a new run and
+   select and reserve its workspace under [the current checkout contract](../_shared/current-checkout.md#select-and-start).
+   Use a fresh run for an explicitly reopened issue, preserving its archived reports.
 4. Invoke tracker `start` with the freshly read expected fingerprint; record
    repository/issue identity in STATUS/TASKS as `Source issue: owner/repo#N`.
    Preserve the existing directory key on resume and retain local source
    fingerprints and handoff evidence. Do not write a canonical backlog row.
-5. Classify light/full and route as in the local start procedure; retain the
+5. Route the recorded mode as in the local start procedure; retain the
    recorded phase on resume. Refresh the overview after canonical changes.
    Unknown write outcomes are reconciled through the tracker journal, never
    solved by starting another issue/workspace. Existing safety gates still apply.
@@ -98,8 +98,9 @@ Never read archived history just to build this overview.
 
 Use the workspace helper to resolve the hub, task and branch identity first.
 For new starts perform steps 1–4 below read-only against the canonical hub;
-then create the dedicated workspace and its local artifacts, updating the central
-row by compare-and-swap. Do not create artifacts in the hub for registered tasks.
+classify and reserve the workspace before creating artifacts or updating the row
+by compare-and-swap. Apply the [current checkout contract](../_shared/current-checkout.md);
+its startup applies equally to an approved standalone light task with no tracker ID.
 Existing unregistered items retain their current directory and legacy behavior.
 A registered status is read-only. Use helper status --all from the hub;
 report both healthy `tasks` and per-task `errors`, without hiding healthy work
@@ -166,7 +167,8 @@ For `$wf #<id>`:
 6. If the row is already `in-progress`, resume its matching artifact using the
    existing directory name; do not rename it. Otherwise use
    `T<id>_<slug>` as the artifact directory key.
-7. For a new item, mark the row `in-progress`, classify light/full, and create
+7. For a new item, classify light/full and reserve the selected workspace before
+   marking the row `in-progress`. Create
    `.gwf/artifacts/<slug>/STATUS.md` and `TASKS.md` with
    `<!-- gwf-schema: 2 -->` and `Source backlog: #<id>`. Here `<slug>` is the
    directory key `T<id>_<backlog-slug>`; keep the backlog Slug unprefixed. Write

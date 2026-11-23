@@ -30,8 +30,8 @@ separate from local-row receipts; no fake post-closeout backlog hash is needed.
   blockers when any; non-trivial behavior also records its public test seam.
 - `STATUS.md`: schema, mode, phase, next action, blockers, and retry count.
   Use cycle accounting in `phase-lifecycle.md`. On closeout include durable
-  Closeout evidence required by `wf-check`, including task candidate and
-  post-closeout backlog state, and explicitly accepted non-blocking risks.
+  Closeout evidence required by `wf-check`, including task candidate,
+  post-closeout backlog state if bound to a row, and accepted non-blocking risks.
 - `VERIFY.md`: commands, results, skipped checks with reasons, red-loop
   evidence or its documented limitation, simplify outcome/reason/changes and
   post-change check results, checked source scope/paths and source snapshot fingerprint

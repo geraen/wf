@@ -177,6 +177,46 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual((self.root/'.git/config').read_bytes(),config)
         self.assertFalse((self.root.parent/'poison-index').exists())
 
+    def test_current_issue_uses_one_commit_and_waits_for_remote_publication(self):
+        import json
+        issue = self.create()
+        self.git('add', '.wf-tracker.json')
+        self.git('commit', '-m', 'Bind tracker')
+        before = self.git('worktree', 'list', '--porcelain')
+        remote = self.root.parent / 'remote.git'
+        subprocess.run(['git', 'clone', '--bare', str(self.root), str(remote)], check=True, capture_output=True)
+        ws = Path(tracker.workspace.__file__)
+
+        def cli(command, *args):
+            return json.loads(subprocess.check_output(
+                [sys.executable, str(ws), command, *args, '--hub', str(self.root)], text=True))
+
+        task = ('--task', 'T1_text', '--owner', 'owner')
+        cli('init', '--target', 'main')
+        cli('start', '--target', 'main', *task, '--in-place', '--path', 'initial',
+            '--issue-repository', 'owner/repo', '--issue-number', '1')
+        with patch.dict(os.environ, {'WF_OWNER_TOKEN': 'owner'}):
+            self.t.start(1, issue['fingerprint'])
+        (self.root / 'initial').write_text('checked')
+        candidate = cli('current', 'candidate', *task)
+        result = cli('current', 'publish', *task, '--tree', candidate['tree'], '--message', 'Text fix')
+        (self.root / '.gwf/archive/T1_text').mkdir(parents=True)
+        cli('finish', *task, '--commit', result['commit'])
+        self.t.awaiting_push(1, issue['fingerprint'], result['commit'], 'main', task='T1_text')
+        cli('current', 'release', *task)
+        after = self.git('worktree', 'list', '--porcelain')
+        self.assertEqual(re.sub(r'^HEAD [a-f0-9]+$', 'HEAD', after, flags=re.M),
+                         re.sub(r'^HEAD [a-f0-9]+$', 'HEAD', before, flags=re.M))
+        self.assertEqual(self.git('rev-list', '--count', candidate['base'] + '..HEAD'), '1')
+        self.assertEqual(self.t.get(1)['state'], 'open')
+        self.assertIn('wf:awaiting-push', {label['name'] for label in self.t.get(1)['labels']})
+        cli('start', '--target', 'main', '--task', 'L_next', '--owner', 'next', '--in-place', '--path', 'initial')
+        with patch.dict(os.environ, self.remote_transport(remote)):
+            with self.assertRaisesRegex(tracker.Blocked, 'not in the remote target'):
+                self.t.complete(1, issue['fingerprint'])
+            self.git('push', str(remote), 'main')
+            self.assertEqual(self.t.complete(1, issue['fingerprint'])['state'], 'closed')
+
     def test_publication_requires_remote_ancestry_and_is_repeatable(self):
         issue=self.create()
         remote=self.root.parent/'remote.git'

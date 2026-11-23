@@ -38,6 +38,10 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
 
+    def worktrees(self):
+        return [line for line in self.git("worktree", "list", "--porcelain").splitlines()
+                if line.startswith(("worktree ", "branch "))]
+
     def cli(self, *args, ok=True):
         result = subprocess.run([sys.executable, str(SCRIPT), *map(str, args)],
                                 capture_output=True, text=True)
@@ -49,6 +53,132 @@ class WorkspaceTests(unittest.TestCase):
 
     def start(self, task):
         return self.cli("start", "--hub", self.hub, "--task", task, "--target", "develop")
+
+    def start_current(self, task="L_edit", *args, ok=True):
+        return self.cli("start", "--hub", self.hub, "--task", task, "--target", "develop",
+                        "--in-place", "--owner", "owner", "--path", "shared.txt", *args, ok=ok)
+
+    def current(self, action, *args, task="L_edit", owner="owner", ok=True):
+        return self.cli("current", action, "--hub", self.hub, "--task", task,
+                        "--owner", owner, *args, ok=ok)
+
+    def finish_current(self, task, result):
+        archive = self.hub / ".gwf" / "archive" / task
+        archive.mkdir(parents=True)
+        self.cli("finish", "--hub", self.hub, "--task", task, "--owner", "owner", "--commit", result)
+        self.current("release", task=task)
+
+    def test_light_standalone_commits_in_place_and_preserves_index_and_other_work(self):
+        worktrees = self.worktrees()
+        self.assertEqual(self.start_current()["branch"], "develop")
+        self.assertEqual(self.cli("status", "--project", self.hub)["task"], "L_edit")
+        unrelated = self.hub / "unrelated"
+        unrelated.write_text("staged")
+        self.git("add", "unrelated")
+        unrelated.write_text("working")
+        source = self.hub / "shared.txt"
+        source.write_text("adjusted")
+        candidate = self.current("candidate")
+        result = self.current("publish", "--tree", candidate["tree"], "--message", "Adjust text")
+        self.assertEqual(self.git("rev-parse", "HEAD"), result["commit"])
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "unrelated")
+        self.assertEqual(self.git("show", ":unrelated"), "staged")
+        self.assertEqual(unrelated.read_text(), "working")
+        self.assertEqual(self.git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"), "shared.txt")
+        self.assertEqual(self.worktrees(), worktrees)
+        self.finish_current("L_edit", result["commit"])
+        self.assertEqual(self.start_current("L_next")["location"], "current")
+
+    def test_light_local_backlog_commits_only_the_checked_projection(self):
+        worktrees = self.worktrees()
+        task = "T1_text"
+        self.assertEqual(self.start_current(task, "--backlog-id", "1")["source"], 1)
+        live = self.hub / "docs" / "BACKLOG.md"
+        live.write_text("row 1 in progress\nother working row\n")
+        projected = self.hub.parent / "projection"
+        projected.write_text("row 1 done\n")
+        (self.hub / "shared.txt").write_text("adjusted")
+        candidate = self.current("candidate", "--backlog-file", projected, task=task)
+        result = self.current("publish", "--backlog-file", projected, "--tree", candidate["tree"],
+                              "--message", "Adjust text", task=task)
+        self.assertEqual(self.git("show", "HEAD:docs/BACKLOG.md"), "row 1 done")
+        backlog = self.cli("backlog", "read", "--hub", self.hub)
+        self.assertEqual(backlog["text"], "row 1 in progress\nother working row\n")
+        projected.write_text("row 1 done\nother working row\n")
+        self.cli("backlog", "write", "--hub", self.hub, "--expected", backlog["sha256"], "--input", projected)
+        self.finish_current(task, result["commit"])
+        self.assertEqual(live.read_text(), "row 1 done\nother working row\n")
+        self.assertEqual(self.worktrees(), worktrees)
+
+    def test_current_start_blocks_other_branch_dirty_paths_and_context(self):
+        self.git("switch", "-c", "other")
+        self.assertIn("target branch", self.start_current(ok=False))
+        self.git("switch", "develop")
+        source = self.hub / "shared.txt"
+        source.write_text("user work")
+        self.assertIn("shared.txt", self.start_current(ok=False))
+        source.write_text("base\n")
+        context = self.hub / "docs" / "BACKLOG.md"
+        context.write_text("modified check input")
+        self.assertIn("check input", self.start_current("L_edit", "--context", "docs/BACKLOG.md", ok=False))
+        self.assertEqual(self.cli("status", "--project", self.hub)["tasks"], {})
+
+    def test_current_reservation_serializes_across_handoffs_and_preserves_isolated_runs(self):
+        old = self.start("T1_full")
+        self.start_current()
+        self.assertIn("already owned", self.current("claim", owner="other", ok=False))
+        self.current("release")
+        self.assertIn("reserved", self.start_current("L_next", ok=False))
+        self.assertIn("reserved", self.cli("lock", "--hub", self.hub, "--owner", "other",
+                                          "--resource", "integration", ok=False))
+        ticket = self.cli("queue", "enqueue", "--hub", self.hub, "--task", "T1_full", "--owner", "other")
+        queued = self.cli("queue", "acquire", "--hub", self.hub, "--task", "T1_full",
+                          "--owner", "other", "--ticket", ticket["ticket"])
+        self.assertEqual(queued["status"], "waiting")
+        self.assertEqual(self.current("claim", owner="resumed")["location"], "current")
+        self.assertEqual(self.start("T1_full"), old)
+
+    def test_concurrent_current_starts_reserve_only_one_task(self):
+        args = [sys.executable, str(SCRIPT), "start", "--hub", str(self.hub), "--target",
+                "develop", "--in-place", "--path", "shared.txt"]
+        jobs = [subprocess.Popen([*args, "--task", "L_" + owner, "--owner", owner],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                for owner in ("first", "second")]
+        for job in jobs:
+            job.communicate(timeout=10)
+        self.assertEqual(sorted(job.returncode for job in jobs), [0, 2])
+        state = self.cli("status", "--project", self.hub, "--all")
+        self.assertEqual(len(state["tasks"]), 1)
+        self.assertEqual(len(self.worktrees()), 2)
+
+    def test_publish_rejects_changed_checked_tree_and_head(self):
+        self.start_current()
+        source = self.hub / "shared.txt"
+        source.write_text("checked")
+        candidate = self.current("candidate")
+        publish = ("publish", "--tree", candidate["tree"], "--message", "Adjust text")
+        source.write_text("later change")
+        self.assertIn("checked tree", self.current(*publish, ok=False))
+        self.assertEqual(self.git("rev-parse", "HEAD"), candidate["base"])
+        self.git("commit", "--allow-empty", "-m", "Concurrent update")
+        self.assertIn("HEAD changed", self.current(*publish, ok=False))
+        self.assertEqual(source.read_text(), "later change")
+
+    def test_current_recovers_the_same_commit_after_index_lock(self):
+        self.start_current()
+        (self.hub / "shared.txt").write_text("checked")
+        candidate = self.current("candidate")
+        publish = ("publish", "--tree", candidate["tree"], "--message", "Adjust text")
+        lock = self.hub / ".git" / "index.lock"
+        lock.touch()
+        self.assertIn("index.lock", self.current(*publish, ok=False))
+        commit = self.git("rev-parse", "HEAD")
+        self.assertNotEqual(commit, candidate["base"])
+        lock.unlink()
+        self.assertEqual(self.current(*publish)["commit"], commit)
+        self.assertEqual(self.current(*publish)["commit"], commit)
+        self.assertEqual(self.git("rev-list", "--count", "HEAD"), "2")
+        self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_dependencies_reject_shared_worktree_paths(self):
         worktree = Path(self.start("T1_dependencies")["worktree"])

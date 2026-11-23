@@ -228,6 +228,8 @@ class Tracker:
             if record.get('tracker')=={'backend':'github','repository':self.repository,'number':number} and record.get('lifecycle')!='closed':
                 owner=os.environ.get('WF_OWNER_TOKEN')
                 require(owner and value.get('owners',{}).get('task-'+task)==owner,'registered task requires its WF_OWNER_TOKEN ownership')
+                if record.get('location')=='current':
+                    require(value['owners'].get('integration')==owner,'current task requires integration ownership')
 
     def fresh(self,number,expected):
         issue=self.get(number)

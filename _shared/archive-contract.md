@@ -26,11 +26,21 @@ follows proved code integration and exact issue identity/evidence, without a
 Done-row write. It preserves reports while the Issue is open awaiting push.
 Submit may complete the Issue after verified publication; it does not repeat
 local cleanup or archival. The following row/Done completion conditions apply
-to local-backend tasks and existing legacy records only.
+to tasks with a local backlog row and existing legacy records only.
+
+## Standalone task closeout
+
+A registered standalone task records its exact run key and the proved local
+commit in the closeout journal. Check validates the source and archive paths,
+evidence and cleanup using the same procedure, with no row observations or
+transition. For recovery the recorded commit on the target is the lifecycle
+proof in place of the Done row. Compare final report hashes and pre-move
+directory identity for the exact archive as usual. The standalone run is done
+after local publication, reconciliation and archival.
 
 ## Completion source
 
-- A v2 feature is complete only when its slug is in the Done section of
+- A v2 feature bound to a local row is complete only when its slug is in the Done section of
   `docs/BACKLOG.md`. `Phase: complete` alone is not sufficient because submit
   may still need the feature artifacts.
 - A legacy v1 feature may be archived only after the router classifies it as
@@ -38,8 +48,8 @@ to local-backend tasks and existing legacy records only.
 
 ## Move
 
-- A passing `$wf check` is the only owner of v2 closeout: it moves the backlog
-  row and artifact together. `$wf submit` must not change either lifecycle
+- A passing `$wf check` is the only owner of v2 closeout: it archives the
+  artifact and completes the backlog row where applicable. `$wf submit` must not change either lifecycle
   state.
 - After the review cleanup below, move the remaining directory from
   `.gwf/artifacts/<directory-key>/` to `.gwf/archive/<directory-key>/` without
@@ -53,7 +63,7 @@ to local-backend tasks and existing legacy records only.
   recovery procedure below; never merge or overwrite directories.
 - The move is Tier B: perform it without separate confirmation and report it
   in the next status update.
-- Active, blocked, invalid, and v2 artifacts whose slug is not Done stay in
+- Active, blocked, invalid, and v2 artifacts whose closeout is unproved stay in
   `.gwf/artifacts/`.
 
 ## Review cleanup before closeout
@@ -97,8 +107,8 @@ application source, routes or any final checked source/context inputs.
 5. Any cleanup error blocks closeout. Leave backlog lifecycle and artifact
    location unchanged, record partial deletion if any, and retain remaining
    evidence. Missing baseline evidence on resume requires fresh verification/review;
-   do not invent a passing baseline. Only after cleanup succeeds move the row to
-   Done and archive the remaining documents in the same run.
+   do not invent a passing baseline. Only after cleanup succeeds apply any
+   local row transition and archive the remaining documents in the same run.
 
 Review finalization never deletes snapshots, including on `pass`. Failed,
 incomplete, invalidated and unclosed accepted-risk runs retain their diagnostics
@@ -115,12 +125,13 @@ inside the project. Reject symlinks for the journal and all its ancestors before
 reading or writing; reject unsafe or conflicting paths without mutation. Create a
 new journal exclusively; atomically replace only a verified journal owned by this
 task, without following symlinks. It records a unique
-closeout ID, backlog ID, exact active and archive paths, exact Open and expected
-Done row, SHA-256 and mode of the full backlog before and after the one allowed
-row transition, readiness verdict and risk acceptance, Closeout evidence and
+closeout ID, tracker identity when applicable, exact active and archive paths,
+readiness verdict and risk acceptance, Closeout evidence and
 phase-specific hashes of final task reports, source directory device/inode,
 the registered cleanup list and its validated path and ownership evidence, and
 current phase (`prepared`, `cleanup`, `backlog`, `archive`, or `complete`).
+For a local row also record its backlog ID, exact Open and expected Done row,
+and SHA-256 and mode of the full backlog before and after that transition.
 Record each pending operation before performing it and atomically record
 completion afterwards; capture the expected post-transition `STATUS.md` and
 report hashes after updating Closeout evidence and before moving the directory. Never overwrite an
@@ -169,7 +180,7 @@ read `.gwf/archive/`. They may check only the exact destination path before a
 move. The sole `$wf check` exception is the exact-task interrupted closeout
 recovery above, guarded by a verified unfinished journal; never enumerate the
 archive or write to an archived file. Explicit `$wf submit` may read only the exact archived `TASKS.md`,
-`STATUS.md`, `VERIFY.md` and `REVIEW.md` of its selected Done task; never
+`STATUS.md`, `VERIFY.md` and `REVIEW.md` of its selected locally closed task; never
 enumerate the archive. An explicitly invoked `$wf pr #<id>` may resolve the ID
 through the Done backlog row and read only that task's exact archived
 `TASKS.md`, `STATUS.md`, `VERIFY.md`, and `REVIEW.md` to prepare its PR; it must not enumerate

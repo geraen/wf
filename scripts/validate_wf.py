@@ -28,7 +28,7 @@ EVENTS = {"git-unavailable", "recovery", "discovery-open", "discussion-needed", 
           "review-incomplete", "review-invalidated", "binding-changed", "ready-registered",
           "ready-legacy", "integration-checked", "integration-published", "integration-complete",
           "legacy-complete", "quality-exhausted", "consent-required",
-          "integration-awaiting-push", "issue-published", "tracker-unavailable"}
+          "integration-standalone-complete", "integration-awaiting-push", "issue-published", "tracker-unavailable"}
 OPERATIONS = {"recovery", "binding", "readiness", "prepare", "finalize"}
 
 
@@ -71,7 +71,7 @@ def validate(root):
         text(directory + "/SKILL.md")
     text("gwf/SKILL.md")
     for resource in ("workflow-contract", "artifact-contract", "archive-contract", "consent-policy",
-                     "parallel-policy", "multi-task-contract", "agent-budget", "phase-lifecycle",
+                     "parallel-policy", "multi-task-contract", "current-checkout", "agent-budget", "phase-lifecycle",
                      "evidence-contract", "test-seam-contract", "review-continuation", "security",
                      "git-policy", "path-contract", "backlog-format", "context-boundary-contract",
                      "tracker-adapter-contract", "review-baseline", "decisions-protocol", "patch-learning-contract"):

@@ -9,6 +9,8 @@ Enter through `phase-lifecycle.md`; this contract owns modes and discovery routi
 - `$wf light` and `$wf full` override automatic classification.
 
 Classify as `full` when any full trigger is present. Otherwise use `light`.
+Select the workspace after classification under the
+[current checkout contract](current-checkout.md#select-and-start).
 
 ## Decision gate
 
@@ -48,9 +50,10 @@ Active project work lives in `.gwf/artifacts/<slug>/`. Completed history moves
 to `.gwf/archive/<slug>/` under the archive contract. Resolve the source through
 `tracker-adapter-contract.md`: GitHub Issues on GitHub projects, editable local
 `docs/BACKLOG.md` elsewhere. On GitHub the file is a generated overview.
+A standalone light request has an exact local run key and no tracker item.
 
-`$wf #<id>` starts an Open item from the selected tracker. It records the slug
-and in-progress state there, then creates or resumes its feature artifact. Do not add
+`$wf #<id>` starts an Open item from the selected tracker. Once the workspace is
+reserved it records the slug and in-progress state and creates or resumes its feature artifact. Do not add
 an intermediate issue file.
 
 Required active-artifact files are `TASKS.md` and `STATUS.md`. `VERIFY.md` and

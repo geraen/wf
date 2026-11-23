@@ -35,8 +35,11 @@ report unavailability and retain sequential legacy behavior rather than pretendi
 to provide safe multi-chat ownership. This platform fallback still requires
 a valid Git project; it never authorizes execution without Git.
 
-Each new task gets its own linked worktree and private local branch before any
-source edits, even if it is the only task. Before creation, read applicable user
+Classify new tasks before selecting their workspace under the
+[current checkout contract](current-checkout.md). A new light task in the
+current checkout binds the hub and target branch. Full tasks and isolated light
+tasks get a linked worktree and private local branch before source edits.
+Before selection, read applicable user
 and project Git policy. An explicit exception permitting WF local isolation
 branches is sufficient authorization; do not ask again per task. Without an
 exception, an explicit branch prohibition takes precedence: report the conflict
@@ -68,7 +71,8 @@ Never register the temporary workspace as a task or permit a bare phase there.
 See integrate step 8. Without that proved context reject unregistered worktrees.
 
 Before starting, validate dependencies and all source handoffs under the router.
-Only then create the workspace, artifact and central in-progress row. Recheck the
+Only then reserve the workspace, create the artifact and start the selected tracker
+item when applicable. Recheck the
 selected row before each write. A dependency must be Done in the central backlog,
 which for registered tasks means integrated and closed. Separate tasks may edit
 the same paths in their isolated worktrees; this is distinct from disjoint-path
@@ -80,6 +84,8 @@ Acquire a persistent `task-<directory-key>` resource lock with an invocation tok
 before any task mutation; read-only status needs no persistent task ownership. Hold it through delegated
 workers and release it on normal exit, including a human decision, slot wait or
 ready-to-integrate handoff. A second invocation cannot mutate the same task.
+For current tasks the helper acquires both task and integration ownership
+atomically; follow the current checkout contract for reservation and handoff.
 A crashed invocation's lock remains: report owner and require explicit recovery;
 never expire or steal locks merely because they look old. Registry/state and
 backlog changes use helper-managed short exclusive control locks; read fresh

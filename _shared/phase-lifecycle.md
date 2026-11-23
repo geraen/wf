@@ -55,13 +55,16 @@ remains read-only, including when reporting a stale generated overview.
 In each new coordinator or worker context, read this contract and
 `consent-policy.md`. Resolve identity through `multi-task-contract.md` once:
 registered Git task or existing unregistered legacy task inside a Git working tree.
+For new tasks classify and route before creating a workspace under the
+[current checkout contract](current-checkout.md#select-and-start).
 Never infer ownership from chat history or silently register/move existing work.
 Registered rules apply only to the registered branch; legacy procedures below
 are selected only for unregistered work. Carry this proved binding through nested
 steps; revalidate it after context/source drift rather than rereading all policies.
 Read `agent-budget.md` before dispatch, not for an operation with no delegation.
 Workers cannot dispatch workers. Acquire task ownership before task mutations
-and release it at normal handoff under the multi-task contract. New integration
+and release it at normal handoff under the multi-task contract. Current tasks
+use their checkout reservation and shared integration lock. Isolated integration
 requests use the helper-owned [FIFO wait](../wf-integrate/SKILL.md#fifo-waiting)
 before atomically acquiring task/integration ownership. For runtime access failures,
 follow `consent-policy.md` Runtime access before declaring the task blocked;
@@ -154,6 +157,7 @@ No other stop gate is bypassed.
 | integration-checked | any | registered,combined-checks,conditional-review,prepared-journals | publish | false |
 | integration-published | any | proved-result-commit,reconciled-source | finalize | false |
 | integration-complete | any | local-backend,target-ancestry,own-row-done,active-absent,archive-proved | done | true |
+| integration-standalone-complete | light | standalone,target-ancestry,active-absent,archive-proved | done | true |
 | integration-awaiting-push | any | github-backend,target-ancestry,local-closeout,issue-result-recorded | submit | true |
 | issue-published | any | github-backend,remote-target-ancestry,issue-completed,local-closeout | done | true |
 | tracker-unavailable | any | tracker-access-failed | blocked | true |

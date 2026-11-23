@@ -29,8 +29,10 @@ historic legacy task records; they do not prohibit completing a GitHub Issue.
 
 ## Registered integrated task
 
-Resolve the task's Done row in the hub, exact archived reports and selected
-integration record under `../_shared/multi-task-contract.md`. This is the only
+Resolve the exact archived reports and selected integration record under
+`../_shared/multi-task-contract.md`. For a local backlog item resolve its Done
+row in the hub. For a standalone task use its exact registered key and local
+closeout evidence. This is the only
 additional exact integration-record read; never enumerate journals or archives.
 Require completed closeout, matching task identity and immutable result commit,
 valid verify/review and integration evidence, and result-commit ancestry in the

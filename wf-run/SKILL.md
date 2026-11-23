@@ -31,8 +31,10 @@ boundary or other concrete blocker prevents progress, report it and the exact
 next action; never bypass a gate or create a duplicate. An already active item is
 resumed through the same procedure.
 
-Without a backlog ID, resolve the active v2 feature and its mode. Do not modify
-a legacy-complete artifact.
+Without a backlog ID, resolve the active v2 feature and its mode. When the
+approved request identifies new standalone light work, start it under the
+[current checkout contract](../_shared/current-checkout.md#select-and-start).
+Do not modify a legacy-complete artifact or choose an unrelated open task.
 
 `$wf run` is one synchronous runner invocation, not a background scheduler.
 Do not send a final answer after a successful phase or task: keep driving the
@@ -80,8 +82,9 @@ For the current registered task, a passing readiness check proceeds directly to
 squash commit, configured target update and check-owned closeout under the
 integration and consent contracts; do not request a separate command launch.
 Follow that contract through completion or its stated stopping and recovery
-conditions; report the exact outcome and next action. On ordinary integration
-contention, follow the agent-serviced FIFO wait in the integration contract and
+conditions; report the exact outcome and next action. Current tasks use their
+checkout reservation. On ordinary isolated integration contention,
+follow the agent-serviced FIFO wait in the integration contract and
 continue automatically after acquisition. Only timeout/cancellation ends waiting
 ready-to-integrate; never consume a waiting worker slot. Do not clean review
 evidence outside the integration closeout. On resume, route a ready task or its

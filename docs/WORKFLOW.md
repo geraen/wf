@@ -3,8 +3,8 @@
 **English** · [Русский](WORKFLOW.ru.md) · [README](../README.md)
 
 WF gives a coding agent a repeatable way to deliver an agreed task. The tracker
-holds the task and its requirements. The agent works in an isolated Git worktree,
-records what it checked, and integrates the checked result into the project's
+holds tracked tasks and their requirements. The agent selects a workspace,
+records what it checked, and integrates the result into the project's
 configured target branch. This guide follows a newly registered WF v2 task.
 
 ## 1. Start a task and choose a route
@@ -19,18 +19,22 @@ config:
 flowchart TD
     Entry["Start or resume an agreed task"] --> Git{"Valid Git worktree with a HEAD commit?"}
     Git -->|No| StopGit["Stop before reading task state"]
-    Git -->|Yes| Tracker{"Which tracker is configured?"}
+    Git -->|Yes| Tracker{"Where does the task come from?"}
     Tracker -->|GitHub| Issue["Read the live Issue"]
     Tracker -->|Local| Backlog["Read the Open backlog item"]
+    Tracker -->|Standalone| Gate
     Issue --> Gate{"Task, dependencies, and any handoff valid?"}
     Backlog --> Gate
     Gate -->|No or tracker unavailable| Blocked["Report the blocker"]
-    Gate -->|Yes| Workspace["Bind the task to its worktree"]
-    Workspace --> Progress{"New task or existing run?"}
+    Gate -->|Yes| Progress{"New task or existing run?"}
     Progress -->|Existing| Resume["Resume the recorded phase"]
     Progress -->|New| Mode{"Which mode fits the task?"}
-    Mode -->|Light| Implement["Implement"]
-    Mode -->|Full| Choice{"Known unresolved material trade-off?"}
+    Mode -->|Light| Current["Reserve the target checkout when eligible"]
+    Current --> Implement["Implement"]
+    Mode -->|Light with isolation required| LightIsolated["Bind an isolated worktree"]
+    LightIsolated --> Implement
+    Mode -->|Full| Workspace["Bind an isolated worktree"]
+    Workspace --> Choice{"Known unresolved material trade-off?"}
     Choice -->|Yes| Discuss["Discuss and wait for a decision"]
     Choice -->|No| Discover["Clarify scope and acceptance criteria"]
     Discuss --> Discover
@@ -47,8 +51,10 @@ flowchart TD
 WF checks Git before reading task state. It then resolves the tracker and checks
 that the selected item can start or resume, its dependencies are complete, and
 any linked Wayfinder handoff is valid. An unavailable GitHub tracker blocks a
-GitHub-backed task. A new task gets an isolated worktree. An existing run keeps
-its recorded phase and next step.
+GitHub-backed task. A new `light` task uses the primary checkout if the
+configured target is already checked out and project policy allows it. WF
+reports checkout conflicts before editing or starting the tracker item.
+An existing run keeps its recorded workspace, phase and next step.
 
 Use `light` for one low-risk change with clear acceptance criteria. Use `full`
 when scope is unclear or the change spans layers, a public API, a data
@@ -87,7 +93,8 @@ flowchart TD
     Backlog -->|Local mode: source of task state| Binding
     Issue -->|GitHub mode: source of task state| Binding
     Binding["Registry in the common Git directory"] --> Worktree
-    subgraph Task["Linked worktree for one task"]
+    Binding -->|Eligible light task| Target
+    subgraph Task["Isolated task worktree"]
         Worktree["Private local branch and working files"]
         Reports[".gwf/artifacts/: active task state and evidence"]
         Worktree --- Reports
@@ -103,9 +110,10 @@ Markdown file is a generated Open/Done overview. `$wf backlog refresh` updates
 that overview after Issue edits on GitHub. A task worktree may contain a
 snapshot of the file. WF routes task operations using the hub's tracker binding.
 
-Each new task has its own linked worktree and private local branch. The common
-Git directory holds the registry and locks that bind a task to that workspace.
-The worktree's `.gwf/artifacts/<directory-key>/` contains `STATUS.md` (current
+The common Git directory holds the registry and locks that bind a task to its
+workspace. The primary checkout handles one current task at a time. Isolated
+tasks have their own linked worktree and private branch. The selected checkout's
+`.gwf/artifacts/<directory-key>/` contains `STATUS.md` (current
 phase, blockers, and next action) and `TASKS.md` (scope and acceptance criteria),
 followed by `VERIFY.md` and `REVIEW.md` as those phases finish. These records help
 WF resume the exact run. The hub holds local closeout journals and the archived
@@ -172,11 +180,12 @@ config:
     nodeSpacing: 24
 ---
 flowchart TD
-    Ready["ready-to-integrate"] --> Combine["Combine the change with the current local target"]
-    Combine --> Checks{"Combined result passes checks?"}
+    Ready["ready-to-integrate"] --> Prepare["Prepare the checked candidate on the local target"]
+    Prepare --> Checks{"Candidate passes checks?"}
     Checks -->|Conflict or failed checks| Blocked["Stop integration and preserve the task"]
     Checks -->|Yes| Commit["Create one squash commit on the local target"]
     Commit --> Closeout["Finalize local closeout and archive reports"]
+    Closeout -->|Standalone| Local["Local commit complete"]
     Closeout -->|Local tracker| Done["Backlog item is Done"]
     Closeout -->|GitHub Issues| Pending["Open Issue: wf:awaiting-push"]
     Pending --> Consent{"Publication authorized?"}
@@ -190,8 +199,10 @@ flowchart TD
     Retry --> Submit
 ```
 
-Integration checks the task's combined result against the current local target,
-then creates one squash commit and runs closeout. Closeout archives the reports
+Integration checks the candidate on the current local target. In the primary
+checkout, WF builds it in a temporary index. For an isolated task, WF checks the
+combined result in a preparation worktree. Integration creates one squash commit
+and runs closeout. Closeout archives the reports
 and, with the local tracker, marks the item `Done`. If the task uses GitHub
 Issues, local closeout records the result and leaves the Issue open with
 `wf:awaiting-push`. Dependent Issues still wait for completion.
@@ -212,9 +223,10 @@ submission can finish closure using the existing commit.
 Imagine Issue 25 tracks a small, agreed change to clarify an error message.
 Its dependencies are complete and the acceptance criteria fit `light`.
 
-1. Run `$wf run #25` in the project. WF validates the Issue and either opens a
-   workspace for the run or resolves the existing one. It implements the
-   change, verifies it, reviews it, and checks readiness.
+1. Run `$wf run #25` in the project's primary checkout with its target branch
+   open. WF validates the Issue and reserves that checkout for the new light
+   run if project policy allows it. It implements the change, verifies it,
+   reviews it, and checks readiness.
 2. When the checks pass, WF integrates the result into the configured local
    target and archives the reports. The GitHub Issue remains open with
    `wf:awaiting-push`. In a local-tracker project, the same local outcome would

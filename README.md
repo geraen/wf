@@ -19,7 +19,7 @@ config:
 flowchart TD
     Request["Agreed task in the tracker"] --> Start["Validate and start or resume the task"]
     Start --> Mode{"Which mode fits the task?"}
-    Mode -->|Light| Implement["Implement in the task worktree"]
+    Mode -->|Light| Implement["Implement in the primary checkout when eligible"]
     Mode -->|Full| Plan["Clarify scope and plan the work"]
     Plan --> Implement
     Implement --> Quality["Verify, review, and check readiness"]
@@ -127,18 +127,19 @@ The helper uses Python's standard library and existing GitHub authorization
 
 ## Independent tasks and capacity
 
-Each new task has a private branch and linked worktree. The primary checkout owns
-the tracker binding, journals, and local overview. Different chats can edit the
-same paths in separate worktrees, each with its own files and index. Existing
-unregistered Git tasks stay in their current checkouts.
+New `light` tasks use the primary checkout when the configured target branch is
+already checked out and project policy allows it. This applies to standalone
+tasks, GitHub Issues, and local backlog items. The checkout runs one such task
+at a time. `full` tasks and projects that require isolation use linked worktrees,
+each with its own files and index. Existing tasks keep their recorded checkout.
+[Current checkout rules](_shared/current-checkout.md) ·
 [Independent task contract](_shared/multi-task-contract.md)
 
 A passing `check` leaves a registered task `ready-to-integrate` and keeps its
 review inputs. Autonomous execution immediately continues with integration;
 a manual check reports the next command. `$wf integrate <id>` can also be
-invoked directly. Integration
-checks the combined result against
-the current target, creates one local squash commit, then invokes check-owned
+invoked directly. Integration checks the candidate on the target, creates one
+local squash commit, then invokes check-owned
 closeout. Conflicts preserve work and block only that task. No push, PR or
 worktree deletion is implicit. Submit publishes the existing integration commit.
 

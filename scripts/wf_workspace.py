@@ -10,10 +10,13 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
+
+BACKLOG_PATH = "docs/BACKLOG.md"
 
 
 class Blocked(Exception):
@@ -34,13 +37,16 @@ def key(value):
     return value
 
 
-def git(project, *args):
+def git(project, *args, index=None):
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    result = subprocess.run(["git", "-C", str(project), *args], text=True,
-                            capture_output=True, env={**env, "GIT_OPTIONAL_LOCKS": "0"})
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    if index is not None:
+        env["GIT_INDEX_FILE"] = str(index)
+    result = subprocess.run(["git", "--literal-pathspecs", "-C", str(project), *args],
+                            text=True, capture_output=True, env=env)
     if result.returncode:
         raise Blocked(result.stderr.strip() or f"git failed: {' '.join(args)}")
-    return result.stdout.strip()
+    return result.stdout.rstrip("\n") if "-z" in args else result.stdout.strip()
 
 
 def checkout(project):
@@ -198,7 +204,11 @@ def validate_binding(root, task, record, target):
     key(task)
     if not isinstance(record, dict):
         raise Blocked("invalid task binding")
-    if record.get("target") != target or record.get("branch") != f"wf/{task}":
+    location = record.get("location", "isolated")
+    if location not in ("current", "isolated"):
+        raise Blocked("unknown task workspace location")
+    current = location == "current"
+    if record.get("target") != target or record.get("branch") != (target if current else f"wf/{task}"):
         raise Blocked("task target or branch identity mismatch")
     if record.get("lifecycle", "open") not in ("open", "closed"):
         raise Blocked("invalid task lifecycle")
@@ -213,7 +223,7 @@ def validate_binding(root, task, record, target):
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", record.get("base", "")):
         raise Blocked("invalid task base commit")
     git(root.parent, "rev-parse", "--verify", f"{record['base']}^{{commit}}")
-    expected = safe_path(root / "worktrees" / task)
+    expected = safe_path(root.parent.parent) if current else safe_path(root / "worktrees" / task)
     if record.get("worktree") != str(expected):
         raise Blocked("task worktree does not match registry location")
     if record.get("state") != "active":
@@ -221,8 +231,24 @@ def validate_binding(root, task, record, target):
     actual, actual_root = control(expected)
     if actual != expected or actual_root != root:
         raise Blocked("worktree repository identity changed")
-    if git(expected, "symbolic-ref", "--short", "HEAD") != record.get("branch"):
+    if (not current or record.get("lifecycle", "open") == "open") and (
+        git(expected, "symbolic-ref", "--short", "HEAD") != record.get("branch")
+    ):
         raise Blocked("worktree branch does not match task binding")
+    if current:
+        scoped_paths(record.get("paths"), record.get("context"))
+        validate_source(task, record.get("source"), tracker)
+        publication = record.get("publication")
+        if publication is not None:
+            fields = ("commit", "tree")
+            if (not isinstance(publication, dict)
+                    or any(not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", publication.get(field, ""))
+                           for field in fields)
+                    or not isinstance(publication.get("paths"), list)
+                    or not set(publication["paths"]).issubset(
+                        record["paths"] + ([BACKLOG_PATH] if type(record["source"]) is int else []))
+                    or type(publication.get("reconciled")) is not bool):
+                raise Blocked("invalid current publication journal")
     return record
 
 
@@ -295,7 +321,9 @@ def issue_binding(args, hub):
     if config and (not isinstance(config, dict) or config.get("schema") != 1
                    or config.get("backend") not in ("local", "github")):
         raise Blocked("invalid hub tracker binding")
-    if config.get("backend") == "github" and repository is None:
+    if config.get("backend") == "github" and repository is None and not (
+        args.backlog_id is None and args.task.startswith("L_")
+    ):
         raise Blocked("GitHub workspace requires exact issue repository and number")
     if repository is None:
         return None
@@ -308,6 +336,84 @@ def issue_binding(args, hub):
     return {"backend": "github", "repository": repository, "number": number}
 
 
+def scoped_paths(paths, context):
+    if not isinstance(paths, list) or not paths or not isinstance(context, list):
+        raise Blocked("declare exact source paths and check inputs")
+    for path in paths + context:
+        if (not isinstance(path, str) or any(ord(char) < 32 for char in path)
+                or any(part in ("", ".", "..", ".git") for part in path.split("/"))):
+            raise Blocked("expected literal project-relative file paths")
+    if any(path.split("/")[0] in (".gwf", "graphify-out") or path == BACKLOG_PATH for path in paths):
+        raise Blocked("operational files cannot be source paths")
+
+
+def validate_source(task, source, tracker):
+    if tracker and source == "github":
+        return
+    if not tracker and source == "none" and task.startswith("L_"):
+        return
+    if not tracker and type(source) is int and source > 0 and task.startswith(f"T{source}_"):
+        return
+    raise Blocked("current workspace requires an exact tracker identity or an L_ task key")
+
+
+def overlaps(path, paths):
+    return any(path == other or path.startswith(other + "/") or other.startswith(path + "/")
+               for other in paths)
+
+
+def current_changes(project, record, starting=False):
+    paths = record["paths"]
+    for path in paths + record["context"]:
+        item = project / path
+        safe_path(item.parent)
+        if item.is_dir() and not item.is_symlink():
+            raise Blocked(f"expected a source file: {path}")
+    for line in git(project, "ls-files", "-v", "-z", "--", *paths, *record["context"]).split("\0"):
+        if line and line[0] != "H":
+            raise Blocked(f"unsupported index entry on source or check input: {line[2:]}")
+    status = git(project, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=none")
+    for line in filter(None, status.split("\0")):
+        flags, path = line[:2], line[3:]
+        if "U" in flags or flags in ("DD", "AA"):
+            raise Blocked(f"unmerged index entry: {path}")
+        if not overlaps(path, paths + record["context"]):
+            continue
+        if starting or path not in paths or flags[0] not in (" ", "?"):
+            raise Blocked(f"working or staged change overlaps source or check input: {path}")
+
+
+def require_current_head(project, record, allowed):
+    if git(project, "symbolic-ref", "--short", "HEAD") != record["target"]:
+        raise Blocked("current checkout must have the target branch checked out")
+    for marker in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer"):
+        path = project / git(project, "rev-parse", "--git-path", marker)
+        if path.exists():
+            raise Blocked("finish the existing Git operation before continuing")
+    head = git(project, "rev-parse", "HEAD")
+    if head not in allowed:
+        raise Blocked("target HEAD changed; preserve the task and its evidence")
+    return head
+
+
+def active_current(state):
+    return any(isinstance(r, dict) and r.get("location") == "current" and r.get("lifecycle") == "open"
+               for r in state["tasks"].values())
+
+
+def check_owner_token(owner):
+    if not owner or len(owner) > 200:
+        raise Blocked("owner must be a nonempty invocation token, at most 200 characters")
+
+
+def claim_current(state, task, owner):
+    check_owner_token(owner)
+    resources = ("task-" + task, "integration")
+    if any(state["owners"].get(name) not in (None, owner) for name in resources):
+        raise Blocked("task or integration already owned; preserve existing ownership")
+    state["owners"].update(dict.fromkeys(resources, owner))
+
+
 def start(args):
     hub, root = control(args.hub)
     task = key(args.task)
@@ -318,6 +424,8 @@ def start(args):
         if migration.exists() and json.loads(migration.read_text()).get("phase") != "complete":
             raise Blocked("tracker migration pending; finish migration before starting tasks")
         tracker = issue_binding(args, hub)
+        if args.backlog_id is not None and (tracker or not args.in_place):
+            raise Blocked("explicit backlog identity applies only to a current local backlog task")
         target = branch(hub, args.target)
         if target != state["target"]:
             raise Blocked("target differs from registered target")
@@ -327,6 +435,31 @@ def start(args):
             if state["tasks"][task].get("lifecycle") == "closed":
                 raise Blocked("task is already closed; reopening requires a new task")
             return validate_binding(root, task, state["tasks"][task], state["target"])
+        if args.in_place:
+            source = "github" if tracker else args.backlog_id if args.backlog_id is not None else "none"
+            validate_source(task, source, tracker)
+            scoped_paths(args.path, args.context)
+            if active_current(state) or live_queue(validate_queue(state), time.time()):
+                raise Blocked("current checkout reserved or integration already queued")
+            active = safe_path(hub / ".gwf/artifacts")
+            if active.exists() and any(active.iterdir()):
+                raise Blocked("current checkout has existing WF artifacts; resolve their ownership first")
+            record = {"worktree": str(hub), "branch": target, "target": target,
+                      "base": git(hub, "rev-parse", "HEAD"), "state": "active",
+                      "lifecycle": "open", "location": "current", "source": source,
+                      "paths": sorted(set(args.path)), "context": sorted(set(args.context))}
+            require_current_head(hub, record, [record["base"]])
+            current_changes(hub, record, starting=True)
+            if args.backlog_id is not None and git(
+                hub, "diff", "--cached", "--name-only", "-z", record["base"], "--", BACKLOG_PATH
+            ):
+                raise Blocked("local backlog has staged changes")
+            claim_current(state, task, args.owner)
+            if tracker:
+                record["tracker"] = tracker
+            state["tasks"][task] = record
+            save(root, state)
+            return record
         worktree = safe_path(root / "worktrees" / task)
         task_branch = f"wf/{task}"
         if worktree.exists():
@@ -339,6 +472,8 @@ def start(args):
                   "base": base, "target": target, "state": "preparing", "lifecycle": "open"}
         if tracker is not None:
             record["tracker"] = tracker
+        elif task.startswith("L_"):
+            record["source"] = "none"
         state["tasks"][task] = record
         save(root, state)
         worktree.parent.mkdir(exist_ok=True)
@@ -400,6 +535,8 @@ def queue(args):
         if task not in state["tasks"]:
             raise Blocked("unknown queue task")
         record = validate_binding(root, task, state["tasks"][task], state["target"])
+        if record.get("location") == "current":
+            raise Blocked("current task already reserves the integration checkout; use current claim")
         if record.get("lifecycle", "open") != "open":
             raise Blocked("closed task cannot enter integration queue")
         queue = validate_queue(state)
@@ -446,7 +583,8 @@ def queue(args):
             entry["expires_at"] = min(now + QUEUE_LEASE_SECONDS, entry["deadline"])
             position = entries.index(entry) + 1
             result = {**entry, "position": position, "status": "waiting"}
-            if args.action == "acquire" and position == 1 and "integration" not in owners and resource not in owners:
+            if (args.action == "acquire" and position == 1 and not active_current(state)
+                    and "integration" not in owners and resource not in owners):
                 owners.update({"integration": args.owner, resource: args.owner})
                 entries.remove(entry)
                 result.update(status="acquired", target_head=target_head)
@@ -472,8 +610,11 @@ def ownership(args, release=False):
         else:
             if resource in owners:
                 raise Blocked("resource already owned; do not take over automatically")
-            if resource == "integration" and live_queue(validate_queue(state), time.time()):
-                raise Blocked("integration queue has waiting requests; use queue acquire")
+            if resource == "integration":
+                if active_current(state):
+                    raise Blocked("current task has reserved the integration checkout")
+                if live_queue(validate_queue(state), time.time()):
+                    raise Blocked("integration queue has waiting requests; use queue acquire")
             owners[resource] = args.owner
         save(root, state)
     return {"resource": resource, "released": release}
@@ -509,6 +650,134 @@ def backlog(args):
         return {"before_sha256": digest, "sha256": hashlib.sha256(data).hexdigest(), "mode": mode}
 
 
+def current_tree(project, record, folder, projection):
+    index = folder / "candidate"
+    git(project, "read-tree", record["base"], index=index)
+    # Only add paths present in the base or working tree (including symlinks).
+    paths = [p for p in record["paths"] if os.path.lexists(project / p)
+             or git(project, "ls-files", "-z", "--", p, index=index)]
+    if paths:
+        git(project, "add", "--all", "--", *paths, index=index)
+    if projection:
+        git(project, "update-index", "--add", "--cacheinfo",
+            "100644", projection, BACKLOG_PATH, index=index)
+    return git(project, "write-tree", index=index)
+
+
+def reconcile_current(project, record, journal, folder):
+    paths = journal["paths"]
+    if not paths:
+        return
+    real_index = safe_path(project / git(project, "rev-parse", "--git-path", "index"))
+    lock = safe_path(real_index.with_name(real_index.name + ".lock"))
+    with lock.open("xb") as locked:
+        replaced = False
+        try:
+            index = folder / "reconciled"
+            if real_index.exists():
+                shutil.copyfile(real_index, index)
+                os.fchmod(locked.fileno(), real_index.stat().st_mode & 0o777)
+            if any(line and line[0] != "H"
+                   for line in git(project, "ls-files", "-v", "-z", "--", *paths, index=index).split("\0")):
+                raise Blocked("task index flags changed; preserve the commit and index")
+            for tree in (record["base"], journal["commit"]):
+                if not git(project, "diff", "--cached", "--name-only", "-z", tree, "--", *paths, index=index):
+                    break
+            else:
+                raise Blocked("task index entries changed; preserve the commit and index")
+            git(project, "reset", "--no-refresh", journal["commit"], "--", *paths, index=index)
+            require_current_head(project, record, [journal["commit"]])
+            locked.write(index.read_bytes())
+            locked.flush()
+            os.fsync(locked.fileno())
+            os.replace(lock, real_index)
+            replaced = True
+        finally:
+            if not replaced:
+                lock.unlink(missing_ok=True)
+
+
+def current(args):
+    project, root = control(args.hub)
+    task = key(args.task)
+    check_owner_token(args.owner)
+    with guard(root):
+        state = load(root)
+        require_hub(project, state)
+        if task not in state["tasks"]:
+            raise Blocked("unknown current task")
+        record = validate_binding(root, task, state["tasks"][task], state["target"])
+        if record.get("location") != "current":
+            raise Blocked("task belongs to its isolated workspace")
+        resources = ("task-" + task, "integration")
+        owners = state["owners"]
+        journal = record.get("publication")
+        result = journal["commit"] if journal else None
+        if args.action == "release":
+            if any(owners.get(name) != args.owner for name in resources):
+                raise Blocked("owner mismatch; locks preserved")
+            for name in resources:
+                del owners[name]
+            save(root, state)
+            return {"task": task, "released": True}
+        if record["lifecycle"] != "open":
+            raise Blocked("current task is closed")
+        head = require_current_head(project, record, [record["base"], result])
+        if args.action == "claim":
+            claim_current(state, task, args.owner)
+            save(root, state)
+            return record
+        if any(owners.get(name) != args.owner for name in resources):
+            raise Blocked("current operation requires task and integration ownership")
+
+        if args.backlog_file and not isinstance(record["source"], int):
+            raise Blocked("backlog projection belongs only to a local backlog task")
+        projection = journal["backlog"] if journal else None
+        if args.backlog_file:
+            path = safe_path(args.backlog_file)
+            if path == project / BACKLOG_PATH or not path.is_file():
+                raise Blocked("use the separate checked backlog projection")
+            projected = git(project, "hash-object", "-w", "--", str(path))
+            if journal and projected != projection:
+                raise Blocked("backlog projection changed after commit preparation")
+            projection = projected
+        if isinstance(record["source"], int) and not projection:
+            raise Blocked("local backlog task requires its checked Done projection")
+        with tempfile.TemporaryDirectory(prefix="wf-index-") as scratch:
+            folder = Path(scratch)
+            if head == record["base"]:
+                current_changes(project, record)
+                if projection and git(project, "diff", "--cached", "--name-only", "-z",
+                                      record["base"], "--", BACKLOG_PATH):
+                    raise Blocked("local backlog has staged changes")
+            tree = current_tree(project, record, folder, projection)
+            paths = git(project, "diff-tree", "--no-commit-id", "--name-only", "--no-renames",
+                        "-r", "-z", record["base"], tree).split("\0")[:-1]
+            allowed = record["paths"] + ([BACKLOG_PATH] if projection else [])
+            if not paths or not set(paths).issubset(allowed):
+                raise Blocked("candidate is empty or exceeds the declared scope")
+            if args.action == "candidate":
+                return {"base": record["base"], "tree": tree, "paths": paths}
+            if args.tree != tree or (journal and journal["tree"] != tree):
+                raise Blocked("candidate differs from the checked tree")
+            if not journal:
+                if not args.message or not args.message.strip():
+                    raise Blocked("local commit requires a message")
+                result = git(project, "commit-tree", tree, "-p", record["base"], "-m", args.message)
+                journal = {"commit": result, "tree": tree, "paths": paths, "backlog": projection,
+                           "reconciled": False}
+                record["publication"] = journal
+                save(root, state)
+            if head == record["base"]:
+                require_current_head(project, record, [record["base"]])
+                git(project, "update-ref", "--no-deref", "-m", "WF: publish current task",
+                    "refs/heads/" + record["target"], result, record["base"])
+            reconcile_current(project, record, journal, folder)
+            journal["reconciled"] = True
+            save(root, state)
+            return journal
+
+
 def finish(args):
     hub, root = control(args.hub)
     task = key(args.task)
@@ -522,6 +791,11 @@ def finish(args):
         if task not in state["tasks"]:
             raise Blocked("unknown task")
         record = validate_binding(root, task, state["tasks"][task], state["target"])
+        if record.get("location") == "current":
+            publication = record.get("publication", {})
+            if (publication.get("commit") != args.commit or not publication.get("reconciled")
+                    or state["owners"].get("integration") != args.owner):
+                raise Blocked("current task requires its reconciled publication and integration ownership")
         git(hub, "merge-base", "--is-ancestor", args.commit, f"refs/heads/{state['target']}")
         active = safe_path(Path(record["worktree"]) / ".gwf/artifacts" / task)
         archive = safe_path(hub / ".gwf/archive" / task)
@@ -548,6 +822,19 @@ def parser():
             command.add_argument("--task", required=True)
             command.add_argument("--issue-repository")
             command.add_argument("--issue-number", type=int)
+            command.add_argument("--in-place", action="store_true")
+            command.add_argument("--backlog-id", type=int)
+            command.add_argument("--owner")
+            command.add_argument("--path", action="append", default=[])
+            command.add_argument("--context", action="append", default=[])
+    command = commands.add_parser("current")
+    command.add_argument("action", choices=("claim", "release", "candidate", "publish"))
+    command.add_argument("--hub", required=True)
+    command.add_argument("--task", required=True)
+    command.add_argument("--owner", required=True)
+    command.add_argument("--backlog-file")
+    command.add_argument("--tree")
+    command.add_argument("--message")
     command = commands.add_parser("status")
     command.add_argument("--project", required=True)
     selection = command.add_mutually_exclusive_group()
@@ -587,7 +874,7 @@ def main():
         else:
             value = globals()[args.command](args)
         print(json.dumps(value, indent=2))
-    except (Blocked, OSError, UnicodeError, ValueError, TypeError, AttributeError) as error:
+    except (Blocked, OSError, UnicodeError, ValueError, TypeError, AttributeError, KeyError) as error:
         print(f"WF blocked: {error}", file=sys.stderr)
         return 2
     return 0

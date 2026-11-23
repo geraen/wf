@@ -23,7 +23,12 @@ identity and archive safety. Record local completion and publication pending,
 not Issue completed. The integration coordinator records awaiting-push before
 reporting this terminal state. Missing metadata/binding is a blocker; never
 invent a row or overwrite Issue content merely to satisfy local procedures.
-The row-specific operations below are for the local/legacy backend.
+The row-specific operations below are for local backlog/legacy tasks.
+For a registered standalone run, use its exact key and current-checkout
+binding for readiness, prepare and finalize, omitting tracker and row steps.
+For every current run use the same checked evidence and archive gates, with
+the hub as its source and the helper's reconciled commit as publication proof.
+See [Commit and close](../_shared/current-checkout.md#commit-and-close).
 
 ## Operations
 
@@ -39,7 +44,7 @@ following operations without changing this public command's authorization:
 | finalize | legacy passing closeout, or proved registered publication/reconciliation | guarded cleanup, selected-row Done and archive |
 
 During integration, phase commands keep the original task identity/artifact
-root and use only its proved combined-source context. Unrelated backlog rows do
+root and use its proved source context (the hub for a current run). Unrelated backlog rows do
 not stale registered evidence. Binding does not register or relocate legacy work.
 
 ## Recovery
@@ -48,7 +53,7 @@ Before requiring an active artifact, resolve the exact task and inspect its
 exact `.gwf/closeout/<directory-key>.md` journal if present. Route a verified
 unfinished closeout to the archive recovery procedure below, including when the
 active directory is absent. Missing or unproven recovery evidence blocks
-mutation. If a matching completed journal proves the Done row and exact archive
+mutation. If a matching completed journal proves the tracker-specific outcome and exact archive
 destination with no active directory, verify its device/inode by exact-path
 `lstat` against the journal and return a read-only no-op without reading archive
 contents or requiring an active artifact. If the identity differs or is unavailable,
@@ -64,7 +69,8 @@ recovery; never fabricate new proof.
 
 ## Binding
 
-Every v2 feature needs exactly one matching Open backlog item before closeout.
+Apply this operation only to v2 features using the local backlog.
+Each needs exactly one matching Open backlog item before closeout.
 If the active feature's `STATUS.md` lacks `Source backlog: #<id>`, inspect the
 Open and Done rows and active task evidence without scanning archives. Reuse an
 Open row only when its connection to this exact feature is unambiguous from the
@@ -190,7 +196,7 @@ remain unchanged. Preserve the pre-transition entry as verification evidence. Ex
 review files. If the precise candidate, checked context or backlog transition
 cannot be established, block closeout rather than invent evidence.
 
-For registered integration prepare BOTH the target-HEAD commit projection and
+For registered integration with a local row prepare BOTH the target-HEAD commit projection and
 the live selected-row transition under the integration skill. Prepare the
 closeout journal and validate same-device archive move before publication;
 do not clean or apply the lifecycle transition here.

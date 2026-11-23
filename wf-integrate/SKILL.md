@@ -33,6 +33,16 @@ conflict, ownership/input drift or exhausted quality budget, recording evidence
 and the exact next action. `$wf run` invokes this same integration process after
 a passing readiness check or when resuming its current ready task.
 
+## Current checkout
+
+If the resolved binding has `location: current`, follow
+[Commit and close](../_shared/current-checkout.md#commit-and-close) instead of
+the isolated procedure below. Use the same readiness, scope, security, tracker,
+and exact-journal recovery checks. Reuse the current invocation's two locks
+or claim them for the exact run. Check still owns PREPARE and FINALIZE. The
+reservation replaces the FIFO ticket and the combined candidate is built in a
+temporary index.
+
 ## Resolve and serialize
 
 1. Resolve task identity and its registry binding BEFORE requiring Open state
@@ -136,6 +146,10 @@ records LOCAL lifecycle completion; the Issue remains open until verified push.
 Do not route a pending Issue into fresh implementation just because its local
 artifact has been archived. Submit owns the later remote completion boundary.
 
+For an isolated standalone light task, use the same source, index and local
+closeout invariants with its exact `L_` key. Omit row projections, overview
+refresh and Issue mutations. End at the local commit and archive.
+
 ## Prepare an immutable combined candidate
 
 5. Pin the task's reviewed source candidate: base, branch HEAD, exact owned path
@@ -152,7 +166,7 @@ artifact has been archived. Submit owns the later remote completion boundary.
    Any conflict stops this task and preserves both workspaces. Record candidate
    files and target changes; resolve conflicts only inside the authorized task
    scope through fix, verify and review before a later integration invocation.
-7. Ask check to PREPARE, not apply, the selected backlog row's Done transition.
+7. For a local row, ask check to PREPARE, not apply, its selected Done transition.
    Project it against the target HEAD's backlog, preserving every other committed
    row byte-for-byte. Require a unique matching item; if the task's row was newly
    created since HEAD, project only that proven new row into Done, never other
