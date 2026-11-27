@@ -109,7 +109,7 @@ refreshes changes made through GitHub. Plain status/backlog listing reads live
 issues without writing the overview or creating control files. Existing cached
 content may be read offline and must be identified as a dated snapshot; it is
 never used to authorize task work without GitHub.
-Pause displays as «На паузе» with `$wf #N` in the overview.
+The overview shows `paused` in the State cell of a paused Issue.
 
 Keep the last view when refresh fails and report canonical success versus
 refresh failure separately. Do not retry a successful mutation to repair its

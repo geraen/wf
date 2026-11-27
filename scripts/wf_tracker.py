@@ -576,7 +576,7 @@ class Tracker:
                     if AWAITING_PUSH in labels:
                         phase = 'awaiting-push'
                     elif PAUSED in labels:
-                        phase = f"На паузе · `$wf #{v['number']}`"
+                        phase = 'paused'
                     elif IN_PROGRESS in labels:
                         phase = 'in-progress'
                 priority=next((x.split(':',1)[1] for x in sorted(labels) if x.startswith('priority:')),'—')

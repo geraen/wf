@@ -509,8 +509,11 @@ class TrackerTests(unittest.TestCase):
         with patch.dict(os.environ, {'WF_OWNER_TOKEN': 'owner'}):
             paused = self.t.pause(1, expected, task)
             self.assertEqual(paused['fingerprint'], expected)
-            self.assertIn('На паузе', self.t.render([paused]))
-            self.assertIn('$wf #1', self.t.render([paused]))
+            self.t.refresh()
+            row = next(line for line in self.t.view.read_text().splitlines()
+                       if line.startswith('| [#1]('))
+            self.assertEqual(row.split('|')[2].strip(), 'paused')
+            self.assertNotIn('$wf #1', row)
             mutations = len(self.api.mutations)
             self.t.pause(1, expected, task)
             self.assertEqual(len(self.api.mutations), mutations)
@@ -526,7 +529,7 @@ class TrackerTests(unittest.TestCase):
             self.api.issues[1].update(state='open', state_reason=dep['state_reason'])
             with self.assertRaisesRegex(tracker.Blocked, 'dependency is not completed'):
                 self.t.start(1, expected, task)
-            self.assertIn('На паузе', self.t.render([self.t.get(1)]))
+            self.assertIn(' | paused | ', self.t.render([self.t.get(1)]))
             self.api.issues[1].update(state='closed', state_reason='completed')
             with self.assertRaisesRegex(tracker.Blocked, 'exact run'):
                 self.t.start(1, expected)
