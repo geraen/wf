@@ -65,7 +65,7 @@ the separate one-release compatibility alias for the `$wf` namespace.
 
 Resolve `../_shared/tracker-adapter-contract.md` after Git preflight. For GitHub
 use the live issue start/resume branch below; the legacy row procedures remain
-for the local backend only. `$wf backlog refresh` and `$wf backlog migrate`
+for the local backend only. `$wf backlog pause #N`, `$wf backlog refresh` and `$wf backlog migrate`
 route to backlog, without adding another top-level command.
 
 ## Start a GitHub issue
@@ -81,10 +81,14 @@ route to backlog, without adding another top-level command.
 3. Resolve/reuse only this issue's exact existing run. Classify a new run and
    select and reserve its workspace under [the current checkout contract](../_shared/current-checkout.md#select-and-start).
    Use a fresh run for an explicitly reopened issue, preserving its archived reports.
+   A paused issue must resolve to its existing open run for the same issue
+   generation and to that run's saved artifacts.
+   Complete all resume checks before removing the pause.
 4. Invoke tracker `start` with the freshly read expected fingerprint; record
    repository/issue identity in STATUS/TASKS as `Source issue: owner/repo#N`.
    Preserve the existing directory key on resume and retain local source
    fingerprints and handoff evidence. Do not write a canonical backlog row.
+   For a paused issue pass `--task KEY` under the existing invocation ownership.
 5. Route the recorded mode as in the local start procedure; retain the
    recorded phase on resume. Refresh the overview after canonical changes.
    Unknown write outcomes are reconciled through the tracker journal, never
@@ -93,6 +97,8 @@ route to backlog, without adding another top-level command.
 For GitHub status use read-only tracker list and exact registered bindings;
 report issue publication pending separately from locally closed task runs.
 Never read archived history just to build this overview.
+For both trackers show an open paused task as «На паузе» with `$wf #N` as
+the next command, including in status for a legacy local run.
 
 ## Registered task routing
 
@@ -164,7 +170,7 @@ For `$wf #<id>`:
    for user direction rather than assuming the source was unchanged. Items without a map work as before.
 5. Reuse its Slug when present; otherwise derive a lowercase hyphen slug from
    its description and write the unprefixed slug into the same row.
-6. If the row is already `in-progress`, resume its matching artifact using the
+6. If the row is `in-progress` or `paused`, resume its matching artifact using the
    existing directory name; do not rename it. Otherwise use
    `T<id>_<slug>` as the artifact directory key.
 7. For a new item, classify light/full and reserve the selected workspace before
@@ -173,8 +179,12 @@ For `$wf #<id>`:
    `<!-- gwf-schema: 2 -->` and `Source backlog: #<id>`. Here `<slug>` is the
    directory key `T<id>_<backlog-slug>`; keep the backlog Slug unprefixed. Write
    the prepared map handoff and hashes once in the new `TASKS.md` when applicable.
-   For an in-progress item, resume the existing valid artifacts without creating,
+   For an in-progress or paused item, resume the existing valid artifacts without creating,
    overwriting or duplicating their contents; if absent or invalid, stop and report.
+   After all resume checks pass, restore `paused` to `in-progress` under exact
+   run ownership. Use the same row receipt and CAS as the pause command, with
+   `prepare-stage --stage in-progress` and the fresh backlog SHA. Until that
+   succeeds, keep the original phase and pause.
 8. A new light task receives one acceptance-criteria task and proceeds to
    implementation. A new full task receives a discovery task. For a new full
    task apply the workflow contract's decision gate using the backlog context and existing accepted

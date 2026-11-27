@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -474,6 +475,145 @@ class TrackerTests(unittest.TestCase):
         with self.assertRaises(tracker.Blocked): tracker.repository_name('https://github.com.evil.test/o/r')
         self.create('first',['issue:2']);second=self.create('second',['issue:1'])
         with self.assertRaises(tracker.Blocked): self.t.start(2,second['fingerprint'])
+
+
+    def pause_artifacts(self, project, task, source):
+        directory = project / '.gwf/artifacts' / task
+        directory.mkdir(parents=True)
+        header = f'<!-- gwf-schema: 2 -->\nSource {source}\n'
+        status = directory / 'STATUS.md'
+        status.write_text(header + f'Phase: plan\nNext action: $wf implement {task}\n')
+        (directory / 'TASKS.md').write_text(header + '- [ ] Implement agreed work\n')
+        return status
+
+    def test_pause_and_resume_preserve_the_exact_github_run(self):
+        issue = self.create('Task', ['issue:2'])
+        dep = self.create('Dependency')
+        expected = issue['fingerprint']
+        self.api.issues[1].update(state='closed', state_reason='completed')
+        self.t.start(1, expected)
+        workspace = tracker.workspace
+        workspace.init(workspace.parser().parse_args(['init', '--hub', str(self.root), '--target', 'main']))
+        task = 'T1_task'
+        run = workspace.start(workspace.parser().parse_args([
+            'start', '--hub', str(self.root), '--target', 'main', '--task', task,
+            '--issue-repository', 'owner/repo', '--issue-number', '1', '--in-place',
+            '--owner', 'owner', '--path', 'initial',
+        ]))
+        status = self.pause_artifacts(self.root, task, 'issue: owner/repo#1')
+        before = status.read_bytes()
+        self.api.issues[0]['labels'].append({'name': 'personal'})
+        with patch.dict(os.environ, {'WF_OWNER_TOKEN': 'other'}):
+            with self.assertRaisesRegex(tracker.Blocked, 'ownership'):
+                self.t.pause(1, expected, task)
+        with patch.dict(os.environ, {'WF_OWNER_TOKEN': 'owner'}):
+            paused = self.t.pause(1, expected, task)
+            self.assertEqual(paused['fingerprint'], expected)
+            self.assertIn('На паузе', self.t.render([paused]))
+            self.assertIn('$wf #1', self.t.render([paused]))
+            mutations = len(self.api.mutations)
+            self.t.pause(1, expected, task)
+            self.assertEqual(len(self.api.mutations), mutations)
+        current = ['--hub', str(self.root), '--task', task, '--owner', 'owner']
+        workspace.current(workspace.parser().parse_args(['current', 'release', *current]))
+        with self.assertRaisesRegex(tracker.Blocked, 'checkout reserved'):
+            workspace.start(workspace.parser().parse_args([
+                'start', '--hub', str(self.root), '--target', 'main', '--task', 'L_other',
+                '--in-place', '--owner', 'other', '--path', 'initial',
+            ]))
+        workspace.current(workspace.parser().parse_args(['current', 'claim', *current]))
+        with patch.dict(os.environ, {'WF_OWNER_TOKEN': 'owner'}):
+            self.api.issues[1].update(state='open', state_reason=dep['state_reason'])
+            with self.assertRaisesRegex(tracker.Blocked, 'dependency is not completed'):
+                self.t.start(1, expected, task)
+            self.assertIn('На паузе', self.t.render([self.t.get(1)]))
+            self.api.issues[1].update(state='closed', state_reason='completed')
+            with self.assertRaisesRegex(tracker.Blocked, 'exact run'):
+                self.t.start(1, expected)
+            resumed = self.t.start(1, expected, task)
+        self.assertEqual({label['name'] for label in resumed['labels']} & {'wf:paused', 'wf:in-progress', 'personal'}, {'wf:in-progress', 'personal'})
+        self.assertEqual(status.read_bytes(), before)
+        state = json.loads((self.root / '.git/wf/state.json').read_text())
+        self.assertEqual(state['tasks'], {task: run})
+
+    def test_legacy_local_pause_uses_existing_discovery_binding(self):
+        self.git('remote', 'remove', 'origin')
+        local = tracker.Tracker(self.root)
+        local.view.parent.mkdir()
+        local.view.write_text('## Open\n| # | Stage | Slug |\n| 1 | in-progress | task |\n')
+        workspace = tracker.workspace
+        workspace.init(workspace.parser().parse_args(['init', '--hub', str(self.root), '--target', 'main']))
+        status = self.pause_artifacts(self.root, 'task', 'backlog: #1')
+        status.write_text(status.read_text().replace('Phase: plan', 'Phase: discovery'))
+        (status.parent / 'TASKS.md').write_text('<!-- gwf-schema: 2 -->\n- [ ] Discovery\n')
+        lock = workspace.parser().parse_args([
+            'lock', '--hub', str(self.root), '--resource', 'task-task', '--owner', 'owner',
+        ])
+        workspace.ownership(lock)
+        expected = workspace.backlog(workspace.parser().parse_args(['backlog', 'read', '--hub', str(self.root)]))['sha256']
+        with patch.dict(os.environ, {'WF_OWNER_TOKEN': 'owner'}):
+            paused = local.prepare_stage(1, expected, 'task', 'paused')
+        self.assertIn('| 1 | paused | task |', paused['text'])
+        self.assertFalse((self.root / '.gwf/artifacts/T1_task').exists())
+
+    def test_github_pause_requires_open_started_pre_implementation_run(self):
+        issue = self.create()
+        expected = issue['fingerprint']
+        task = 'T1_task'
+        with self.assertRaisesRegex(tracker.Blocked, 'started'):
+            self.t.pause(1, expected, task)
+        self.t.start(1, expected)
+        with self.assertRaisesRegex(tracker.Blocked, 'exact run'):
+            self.t.pause(1, expected, task)
+        self.api.issues[0].update(state='closed', state_reason='completed')
+        with self.assertRaisesRegex(tracker.Blocked, 'open'):
+            self.t.pause(1, self.t.get(1)['fingerprint'], task)
+
+    def test_local_pause_uses_row_cas_and_stops_at_implement(self):
+        self.git('remote', 'remove', 'origin')
+        local = tracker.Tracker(self.root)
+        local.view.parent.mkdir()
+        backlog = ('## Open\r\n| # | Stage | Описание | Depends | Slug |\r\n'
+                   '|---|---|---|---|---|\r\n| 1 | in-progress | A \\| B | — | task |\r\n'
+                   '| 2 | — | Other task | #1 | other |\r\n')
+        local.view.write_bytes(backlog.encode())
+        workspace = tracker.workspace
+        workspace.init(workspace.parser().parse_args(['init', '--hub', str(self.root), '--target', 'main']))
+        task = 'T1_task'
+        read_args = workspace.parser().parse_args(['backlog', 'read', '--hub', str(self.root)])
+        workspace.start(workspace.parser().parse_args([
+            'start', '--hub', str(self.root), '--target', 'main', '--task', task,
+            '--in-place', '--backlog-id', '1', '--owner', 'owner', '--path', 'initial',
+        ]))
+        status = self.pause_artifacts(self.root, task, 'backlog: #1')
+        before = status.read_bytes()
+        expected = workspace.backlog(read_args)['sha256']
+        with patch.dict(os.environ, {'WF_OWNER_TOKEN': 'owner'}):
+            paused = local.prepare_stage(1, expected, task, 'paused')
+            self.assertEqual(paused['text'], backlog.replace('in-progress', 'paused'))
+            path = self.root / 'candidate.md'
+            path.write_bytes(paused['text'].encode())
+            write_args = ['backlog', 'write', '--hub', str(self.root), '--input', str(path), '--expected']
+            receipt = workspace.backlog(workspace.parser().parse_args([*write_args, paused['sha256']]))
+            self.assertEqual(local.get(1)['Stage'], 'paused')
+            self.assertEqual(local.prepare_stage(1, receipt['sha256'], task, 'paused')['text'], paused['text'])
+            with self.assertRaisesRegex(tracker.Blocked, 'backlog changed'):
+                local.prepare_stage(1, expected, task, 'in-progress')
+            local.view.write_bytes(paused['text'].replace('B | — |', 'B | #2 |').encode())
+            blocked = workspace.backlog(read_args)['sha256']
+            with self.assertRaisesRegex(tracker.Blocked, 'dependency is not completed'):
+                local.prepare_stage(1, blocked, task, 'in-progress')
+            self.assertEqual(local.get(1)['Stage'], 'paused')
+            local.view.write_bytes(paused['text'].encode())
+            resumed = local.prepare_stage(1, receipt['sha256'], task, 'in-progress')
+            self.assertEqual(resumed['text'], backlog)
+            path.write_bytes(resumed['text'].encode())
+            workspace.backlog(workspace.parser().parse_args([*write_args, resumed['sha256']]))
+            self.assertEqual(status.read_bytes(), before)
+            status.write_bytes(before + b'Implementation started: yes\n')
+            with self.assertRaisesRegex(tracker.Blocked, 'implementation'):
+                local.prepare_stage(1, expected, task, 'paused')
+        self.assertEqual(local.view.read_bytes(), backlog.encode())
 
 
 if __name__=='__main__':unittest.main()

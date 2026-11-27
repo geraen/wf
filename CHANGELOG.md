@@ -18,6 +18,9 @@
 
 ## Unreleased
 
+- Pause started tracker tasks before implementation with `$wf backlog pause #N`
+  and resume the same run through `$wf #N` or `$wf run #N`.
+
 - Require checkout-local Node dependencies and check their resolved directories
   before installs and tests in WF worktrees.
 

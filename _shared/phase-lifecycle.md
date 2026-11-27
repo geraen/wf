@@ -75,11 +75,28 @@ Before requiring an Open row or active directory, route a registered task's exac
 unfinished integration/closeout journal to recovery. Never enumerate journals or
 archives. A verified completed transaction is a read-only no-op. Missing or
 conflicting proof blocks; it is not permission to start a replacement task.
+Apply the [task pause gate](#task-pause) before a tracked task's phase actions.
 
 Load the selected phase and its applicable references only. Nested operations
 reuse already-read unchanged policies. Record evidence, next action, blockers
 and the existing retry count in STATUS.md; reread STATUS.md/TASKS.md after each
 phase or vertical task. Do not recreate accepted project context or decisions.
+
+## Task pause
+
+An explicit `$wf backlog pause #N` is available for a started, open tracked run
+during discovery or planning, including a plan ready for implementation. Use
+the exact bound artifacts and normal ownership rules. An existing run without
+an implementation marker must have a recorded discovery or plan phase and no
+implementation or later-phase evidence. Any ambiguity blocks the pause.
+
+Under task ownership, read the canonical tracker state before executing a mutating
+phase and at each autonomous phase handoff. If paused, stop and report
+«На паузе» and `$wf #N`. Status reads do not advance the task. Only an explicit
+user `$wf #N` or `$wf run #N` resumes a paused task after the normal checks.
+An internally selected next action, direct phase or run without an ID leaves the
+task paused. The same workspace, phase, next action and check evidence are reused.
+Once `implement` starts, a manual handoff can still leave work idle.
 
 ## Transitions
 

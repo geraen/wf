@@ -26,7 +26,7 @@ Never hand-edit or CAS-write rows under the GitHub overview marker.
 
 | # | Stage | Описание | Приоритет | Depends | Source | Context | Suggested next step | Добавлено | Slug |
 |---|-------|----------|-----------|---------|--------|---------|---------------------|-----------|------|
-| N | — / in-progress | <описание> | P1 | — | user | <короткая причина или контекст> | `$wf #N` | YYYY-MM-DD | — |
+| N | — / in-progress / paused | <описание> | P1 | — | user | <короткая причина или контекст> | `$wf #N` | YYYY-MM-DD | — |
 
 ## Done
 
@@ -48,7 +48,9 @@ Never hand-edit or CAS-write rows under the GitHub overview marker.
   closeout; standard historically recoverable keys do not require it.
   Adding the column changes only the header and separator; never rewrite existing
   Done rows merely to fill it.
-- `Stage`: use `—` before work begins and `in-progress` after `$wf #N` starts it.
+- `Stage`: use `—` before work begins, `in-progress` after `$wf #N` starts it,
+  and `paused` for an explicit pause before implementation. A paused row stays
+  in Open, keeps its binding and blocks dependents until Done.
 - `Depends`: use `—` for none, or a comma-separated list of unique backlog
   references such as `#12, #34`. IDs must be positive integers; whitespace
   around commas is allowed. A dependency must resolve to exactly one backlog
@@ -62,6 +64,8 @@ Never hand-edit or CAS-write rows under the GitHub overview marker.
 - Do not add duplicates; merge context into the existing item.
 - Keep Open actionable.
 - `$wf #N` keeps the item in Open, records its slug, and marks it `in-progress`.
+  A paused item returns to `in-progress` only after its existing run passes the
+  resume checks. The transition changes only the Stage cell.
 - A completed wayfinder map adds one or more non-duplicate Open rows with
   `Source: discovery`, its exact map path in each `Context`, and `$wf #N` as
   each suggested next step. Record real dependencies in `Depends`. Starting a

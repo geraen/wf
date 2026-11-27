@@ -27,10 +27,11 @@ remain required for both backends.
 
 Use `../scripts/wf_tracker.py --project ROOT COMMAND`; see its `--help` for
 arguments. `detect`, `list`, and `get` are read-only; `refresh` writes only the
-hub overview. `create`, `adopt`, `update`, `start`, `awaiting-push`, `complete`, and
+hub overview. `create`, `adopt`, `update`, `start`, `pause`, `awaiting-push`, `complete`, and
 `migrate` are authorized task operations, not permission to push code.
-The local backend retains the existing guarded Markdown writer and row format;
-its list/get interface reads the same local task source.
+The local backend retains the existing guarded Markdown writer and row format.
+Its list/get interface reads the same task source. `prepare-stage` validates and
+prepares an exact stage change for that writer and leaves the file untouched.
 
 For GitHub, `$wf #N` and `$wf run #N` select Issue N in the bound repository.
 Pin repository plus issue number, not number alone. Record `Source issue:
@@ -49,7 +50,12 @@ context/Wayfinder paths. Preserve task-specific instructions in the human body,
 including those originally stored only in the suggested-step column.
 `depends` uses `issue:N` or `legacy:N`, never an ambiguous bare historical ID.
 Use `wf` and the owning `priority:P0`/`priority:P1`/`priority:P2` labels; phase
-labels are `wf:in-progress` and `wf:awaiting-push`. Preserve other labels.
+labels are `wf:in-progress` and `wf:awaiting-push`. `wf:paused` is an overlay on
+an open `wf:in-progress` Issue. `pause --number N --expected SHA --task KEY`
+adds the overlay only to the owned run before `implement`. An explicit resume
+calls `start` with the same `--task KEY` after all normal resume checks and removes
+the overlay. Both operations preserve requirements, unrelated labels and Issue
+fingerprints. A paused Issue continues blocking its dependents while it is open.
 When importing an existing user Issue, use `get --raw` and then `adopt` with
 its expected fingerprint and metadata file. Preserve its human text and labels;
 never adopt arbitrary issues during list/status.
@@ -103,6 +109,7 @@ refreshes changes made through GitHub. Plain status/backlog listing reads live
 issues without writing the overview or creating control files. Existing cached
 content may be read offline and must be identified as a dated snapshot; it is
 never used to authorize task work without GitHub.
+Pause displays as «На паузе» with `$wf #N` in the overview.
 
 Keep the last view when refresh fails and report canonical success versus
 refresh failure separately. Do not retry a successful mutation to repair its

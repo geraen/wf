@@ -29,6 +29,8 @@ separate from local-row receipts; no fake post-closeout backlog hash is needed.
 - `TASKS.md`: task id, status, user-visible result, acceptance criteria, and
   blockers when any; non-trivial behavior also records its public test seam.
 - `STATUS.md`: schema, mode, phase, next action, blockers, and retry count.
+  A new tracked run records `Implementation started: no`. At first entry to
+  `implement` set `Implementation started: yes` and retain it across handoffs.
   Use cycle accounting in `phase-lifecycle.md`. On closeout include durable
   Closeout evidence required by `wf-check`, including task candidate,
   post-closeout backlog state if bound to a row, and accepted non-blocking risks.

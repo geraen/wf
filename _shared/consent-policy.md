@@ -40,7 +40,7 @@ Proceed but mention it in the next status update:
 
 ## Authorized tracker operations
 
-For a GitHub project, agreed task capture/edit/start and lifecycle completion
+For a GitHub project, agreed task capture/edit/start/pause and lifecycle completion
 include the corresponding scoped Issue/label/comment operations and overview
 refresh under `tracker-adapter-contract.md`; do not ask again for those steps.
 A migration still needs explicit agreed source/destination/scope. This grants

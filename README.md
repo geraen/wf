@@ -104,6 +104,10 @@ local backlog. `$wf #25` and `$wf run #25` use the Issue number on GitHub.
 `.wf-tracker.json` records repository binding and migration provenance. Ordinary
 status is read-only; a GitHub error never switches to a second local tracker.
 
+Use `$wf backlog pause #25` to pause a started task before `implement`. Both
+trackers keep the task open and retain its workspace and phase. Use `$wf #25`
+or `$wf run #25` to resume it after the usual checks.
+
 Keep reading `docs/BACKLOG.md` for one local Open/Done overview, with links,
 priorities, dependencies and refresh time. WF regenerates it after task changes;
 use `$wf backlog refresh` after editing Issues on the website. Do not edit the

@@ -19,6 +19,10 @@ Read `../_shared/workflow-contract.md`, `../_shared/phase-lifecycle.md`,
 `../_shared/security.md`, `../_shared/test-seam-contract.md`, and
 `../wf-tdd/SKILL.md`.
 
+After the lifecycle entry checks pass, set `Implementation started: yes` in the
+tracked run's `STATUS.md` under task ownership before any source edit or worker
+dispatch. Preserve this marker on subsequent entries.
+
 Select unblocked tasks. First trace the existing flow and reuse code already
 in the repository. Apply ponytail: choose the smallest correct native, stdlib,
 or existing-dependency solution. Parallelize independent tasks with disjoint

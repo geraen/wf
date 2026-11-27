@@ -55,6 +55,9 @@ GitHub-backed task. A new `light` task uses the primary checkout if the
 configured target is already checked out and project policy allows it. WF
 reports checkout conflicts before editing or starting the tracker item.
 An existing run keeps its recorded workspace, phase and next step.
+At a handoff before `implement`, `$wf backlog pause #N` pauses an existing
+tracked run. `$wf #N` or `$wf run #N` resumes it after checking dependencies,
+scope and any handoff. Other phase commands leave the pause in place.
 
 Use `light` for one low-risk change with clear acceptance criteria. Use `full`
 when scope is unclear or the change spans layers, a public API, a data

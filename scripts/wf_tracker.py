@@ -21,6 +21,9 @@ Blocked = workspace.Blocked
 MARKER = '<!-- wf-github-overview: 1 -->'
 META = re.compile(r'^```wf-task\n(.*?)\n```\s*$', re.M | re.S)
 REPO = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
+IN_PROGRESS = 'wf:in-progress'
+PAUSED = 'wf:paused'
+AWAITING_PUSH = 'wf:awaiting-push'
 
 
 class APIError(Blocked):
@@ -71,6 +74,10 @@ def normalized(issue, allow_unmanaged=False, generation=0):
     return result
 
 
+def label_names(issue):
+    return {label['name'] if isinstance(label, dict) else label for label in issue.get('labels', [])}
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         raise Blocked('GitHub redirected the request; verify repository binding explicitly')
@@ -98,11 +105,11 @@ class GitHubAPI:
         except (urllib.error.URLError,TimeoutError) as error: raise Blocked('GitHub request failed; preserve pending operation and inspect before retry') from None
 
 
-def parse_backlog(text):
+def parse_backlog(text, stage_locations=None):
     result={'Open':{},'Done':{}}
     section=None
     headers=None
-    for line in text.splitlines():
+    for index, line in enumerate(text.splitlines()):
         if line.startswith('## '):
             section=line[3:].strip();headers=None
         if section not in result or not line.startswith('|'): continue
@@ -116,6 +123,8 @@ def parse_backlog(text):
         number=cells[0]
         require(not any(number in rows for rows in result.values()),'duplicate legacy task '+number)
         result[section][number]=dict(zip(headers,cells))
+        if stage_locations is not None and section == 'Open' and headers.count('Stage') == 1:
+            stage_locations[number] = (index, headers.index('Stage') + 1)
     return result
 
 
@@ -181,7 +190,7 @@ class Tracker:
     def list(self):
         if self.backend=='local':
             return parse_backlog(self.view.read_text() if self.view.exists() else '')
-        return [normalized(v,generation=self.generation(v['number'])) for v in self.all_issues() if 'wf' in {v['name'] if isinstance(v,dict) else v for v in v.get('labels',[])}]
+        return [normalized(v,generation=self.generation(v['number'])) for v in self.all_issues() if 'wf' in label_names(v)]
 
     def get(self,number,raw=False):
         require(type(number) is int and number>0,'invalid issue number')
@@ -247,7 +256,7 @@ class Tracker:
                     if error.status!=422:raise
                     self.request('GET','/labels/'+encoded)
         if add:self.request('POST',f'/issues/{number}/labels',{'labels':list(add)})
-        names={v['name'] if isinstance(v,dict) else v for v in self.get(number).get('labels',[])}
+        names = label_names(self.get(number)) if remove else set()
         for name in remove:
             if name in names:self.request('DELETE',f'/issues/{number}/labels/'+urllib.parse.quote(name,safe=''))
 
@@ -338,14 +347,129 @@ class Tracker:
                 require(other['state']=='closed' and other.get('state_reason')=='completed','dependency is not completed: '+dep)
         return issue
 
-    def start(self,number,expected):
+    def pre_implementation_run(self, number, task, legacy_slug=None):
+        require(task and (self.control / 'state.json').is_file(), 'an exact run is required')
+        workspace.key(task)
+        with workspace.guard(self.control, read_only=True):
+            state = workspace.load(self.control)
+            workspace.require_hub(self.project, state)
+            record = state['tasks'].get(task)
+            owners = state['owners']
+            owner = os.environ.get('WF_OWNER_TOKEN')
+            if record is None:
+                require(self.backend == 'local' and legacy_slug, 'an exact run is required')
+                keys = (f'T{number}_{legacy_slug}', legacy_slug)
+                paths = [workspace.safe_path(self.project / '.gwf/artifacts' / key) for key in keys]
+                require([p.name for p in paths if p.exists()] == [task], 'an exact legacy run is required')
+                require(not any(p.name in state['tasks'] for p in paths), 'legacy run conflicts with a registry binding')
+                root = self.project
+            else:
+                workspace.validate_binding(self.control, task, record, state['target'])
+                require(record.get('lifecycle', 'open') == 'open', 'run is not open')
+                if self.backend == 'github':
+                    identity = {'backend': 'github', 'repository': self.repository, 'number': number}
+                    require(record.get('tracker') == identity, 'run tracker identity differs')
+                else:
+                    require(not record.get('tracker') and task.startswith(f'T{number}_')
+                            and record.get('source', number) == number, 'run tracker identity differs')
+                if record.get('location') == 'current':
+                    require(owner and owners.get('integration') == owner, 'current run requires integration ownership')
+                root = Path(record['worktree'])
+            require(owner and owners.get('task-' + task) == owner, 'run requires task ownership')
+
+        artifacts = workspace.safe_path(root / '.gwf/artifacts' / task)
+        source = f'issue: {self.repository}#{number}' if self.backend == 'github' else f'backlog: #{number}'
+        reports = []
+        for name in ('STATUS.md', 'TASKS.md'):
+            path = workspace.safe_path(artifacts / name)
+            require(path.is_file(), f'exact run artifact missing: {name}')
+            report = path.read_text()
+            sources = re.findall(r'^Source ((?:issue|backlog): .+)$', report, re.M)
+            legacy_tasks = record is None and name == 'TASKS.md' and not sources
+            require('<!-- gwf-schema: 2 -->' in report.splitlines()
+                    and (sources == [source] or legacy_tasks),
+                    f'exact run identity missing or conflicting in {name}')
+            reports.append(report)
+        status, tasks = reports
+        phase = re.findall(r'^Phase: (.+)$', status, re.M)
+        implementation = re.findall(r'^Implementation started: (.*)$', status, re.M)
+        before_implementation = phase in (['discovery'], ['plan']) or (
+            phase == ['implement'] and implementation == ['no'])
+        message = 'cannot prove that implementation has not started'
+        require(before_implementation and implementation in ([], ['no']), message)
+        require(not any(os.path.lexists(artifacts / name) for name in ('VERIFY.md', 'REVIEW.md')), message)
+        if not implementation:
+            require(not re.search(r'^\s*[-*] \[x\]|^\s*(?:Task )?Status: (?:in-progress|implemented|done)\b',
+                                  tasks, re.M | re.I), message)
+
+    def prepare_stage(self, number, expected, task, stage):
+        require(self.backend == 'local', 'GitHub Issues are canonical; use the GitHub tracker')
+        require(stage in ('paused', 'in-progress'), 'unsupported backlog stage transition')
+        snapshot = workspace.backlog(argparse.Namespace(action='read', hub=self.project))
+        require(snapshot['sha256'] == expected, 'backlog changed; reread and revalidate the task')
+        locations = {}
+        rows = parse_backlog(snapshot['text'], locations)
+        selected = rows['Open'].get(str(number), {})
+        prior = selected.get('Stage')
+        allowed = ('in-progress', 'paused') if stage == 'paused' else ('paused',)
+        require(prior in allowed and str(number) in locations, 'task must be an open, started backlog row')
+        slug = selected.get('Slug', '')
+        require(re.fullmatch(r'[a-z0-9][a-z0-9-]*', slug), 'task requires its existing backlog slug')
+        self.pre_implementation_run(number, task, legacy_slug=slug)
+        if stage == 'in-progress':
+            depends = selected.get('Depends', '—')
+            deps = [] if depends == '—' else [dep.strip() for dep in depends.split(',')]
+            require(len(deps) == len(set(deps)) and all(re.fullmatch(r'#[1-9][0-9]*', dep) for dep in deps),
+                    'invalid or duplicate backlog dependency')
+            for dep in deps:
+                require(dep[1:] in rows['Done'], 'dependency is not completed: ' + dep)
+        index, column = locations[str(number)]
+        lines = snapshot['text'].splitlines(keepends=True)
+        before = lines[index]
+        cells = re.split(r'(?<!\\)\|', before)
+        require(cells[column].strip() == prior, 'ambiguous Stage cell in the selected backlog row')
+        cells[column] = cells[column].replace(prior, stage, 1)
+        after = '|'.join(cells)
+        lines[index] = after
+        return {'sha256': expected, 'text': ''.join(lines), 'before': before, 'after': after}
+
+    def pause(self, number, expected, task):
+        with self.guard():
+            issue = self.fresh(number, expected)
+            require(issue['state'] == 'open', 'task is not open')
+            labels = label_names(issue)
+            require(IN_PROGRESS in labels and AWAITING_PUSH not in labels, 'task must be started and awaiting implementation')
+            self.pre_implementation_run(number, task)
+            if PAUSED in labels:
+                return issue
+            self.ready()
+            issue = self.fresh(number, expected)
+            current = label_names(issue)
+            require(IN_PROGRESS in current and AWAITING_PUSH not in current, 'task lifecycle changed before pause')
+            if PAUSED in current:
+                return issue
+            self.labels(number, add=[PAUSED])
+            after = self.fresh(number, expected)
+            current = label_names(after)
+            require({PAUSED, IN_PROGRESS} <= current and AWAITING_PUSH not in current, 'task pause was not verified')
+            return after
+
+    def start(self,number,expected,task=None):
         with self.guard():
             self.ready()
             self.owned(number)
             issue=self.fresh(number,expected)
             require(issue['state']=='open','task is not open')
             self.dependencies(number)
-            self.labels(number,add=['wf:in-progress'],remove=['wf:awaiting-push'])
+            labels = label_names(self.fresh(number, expected))
+            if PAUSED in labels:
+                require(IN_PROGRESS in labels and AWAITING_PUSH not in labels, 'paused issue has conflicting lifecycle labels')
+                self.pre_implementation_run(number, task)
+                self.labels(number, remove=[PAUSED])
+                after = self.fresh(number, expected)
+                require(PAUSED not in label_names(after) and IN_PROGRESS in label_names(after), 'task resume was not verified')
+                return after
+            self.labels(number,add=[IN_PROGRESS],remove=[AWAITING_PUSH])
             return self.fresh(number,expected)
 
     def comments(self,number):
@@ -388,7 +512,7 @@ class Tracker:
                 require(not pending.exists(),'result comment outcome unknown; inspect remote before retry')
                 self.write_json(pending,record)
                 self.request('POST',f'/issues/{number}/comments',{'body':'Local integration complete; awaiting publication.\nResult: https://github.com/'+self.repository+'/commit/'+commit+'\n\n```wf-result\n'+json.dumps(record,sort_keys=True)+'\n```\n'+marker})
-            self.labels(number,add=['wf:awaiting-push'],remove=['wf:in-progress'])
+            self.labels(number,add=[AWAITING_PUSH],remove=[IN_PROGRESS, PAUSED])
             return self.fresh(number,expected)
 
     def complete(self,number,expected):
@@ -433,7 +557,7 @@ class Tracker:
             current=self.get(number)
             require(current['title']==issue['title'] and current['body']==issue['body'] and current['state']==issue['state'] and current.get('state_reason')==issue.get('state_reason') and current['generation']==issue['generation'],'task changed during remote verification')
             if issue['state']!='closed':self.request('PATCH',f'/issues/{number}',{'state':'closed','state_reason':'completed'})
-            self.labels(number,remove=['wf:in-progress','wf:awaiting-push'])
+            self.labels(number,remove=[IN_PROGRESS, PAUSED, AWAITING_PUSH])
             after=self.get(number)
             require(after['state']=='closed' and after.get('state_reason')=='completed','close did not complete')
             require(after['title']==issue['title'] and after['body']==issue['body'] and after['generation']==issue['generation'],'publication conflict: requirements or reopen generation changed during closure; preserve remote state')
@@ -446,8 +570,15 @@ class Tracker:
             lines += ['## '+section,'','| # | State | Task | Priority | Depends | Slug |','|---|---|---|---|---|---|']
             for v in sorted(issues,key=lambda x:x['number']):
                 if v['state']!=state:continue
-                labels={x['name'] if isinstance(x,dict) else x for x in v.get('labels',[])}
-                phase='awaiting-push' if 'wf:awaiting-push' in labels else 'in-progress' if 'wf:in-progress' in labels else v.get('state_reason') or state
+                labels = label_names(v)
+                phase = v.get('state_reason') or state
+                if state == 'open':
+                    if AWAITING_PUSH in labels:
+                        phase = 'awaiting-push'
+                    elif PAUSED in labels:
+                        phase = f"На паузе · `$wf #{v['number']}`"
+                    elif IN_PROGRESS in labels:
+                        phase = 'in-progress'
                 priority=next((x.split(':',1)[1] for x in sorted(labels) if x.startswith('priority:')),'—')
                 deps=', '.join(f'[#'+d.split(':')[1]+f'](https://github.com/{self.repository}/issues/'+d.split(':')[1]+')' if d.startswith('issue:') else '`'+d+'`' for d in v['metadata'].get('depends',[])) or '—'
                 lines.append('| '+ ' | '.join([f"[#{v['number']}](https://github.com/{self.repository}/issues/{v['number']})",cell(phase),cell(v['title']),cell(priority),deps,cell(v['metadata'].get('slug') or '—')])+' |')
@@ -559,7 +690,7 @@ class Tracker:
                 data={'repository':self.repository,'source_commit':source,'source_path':'docs/BACKLOG.md','source_text':self.view.read_text(),'mapping':{},'legacy_done':{},'phase':'creating'}
                 _,rows=self.source_rows(data)
                 data['rows']=rows
-            require(not any(r.get('Stage')=='in-progress' for r in rows['Open'].values()),'active backlog task blocks renumbering')
+            require(not any(r.get('Stage') in ('in-progress', 'paused') for r in rows['Open'].values()),'active backlog task blocks renumbering')
             require(all(r.get('Stage')=='—' for r in rows['Open'].values()),'invalid legacy backlog stage; expected — before migration')
             registry=self.control/'state.json'
             def idle():
@@ -619,11 +750,13 @@ def parser():
     p.add_argument('--project',required=True);p.add_argument('--repository')
     commands=p.add_subparsers(dest='command',required=True)
     for name in ('detect','list','refresh','migrate'):commands.add_parser(name)
-    for name in ('get','create','adopt','update','start','awaiting-push','complete'):
+    for name in ('get','create','adopt','update','start','pause','prepare-stage','awaiting-push','complete'):
         c=commands.add_parser(name)
         if name=='create':c.add_argument('--title',required=True);c.add_argument('--body-file',required=True);c.add_argument('--operation',required=True)
         else:c.add_argument('--number',type=int,required=True)
-        if name in ('adopt','update','start','awaiting-push','complete'):c.add_argument('--expected',required=True)
+        if name in ('adopt','update','start','pause','prepare-stage','awaiting-push','complete'):c.add_argument('--expected',required=True)
+        if name in ('start','pause','prepare-stage'):c.add_argument('--task',required=name!='start')
+        if name=='prepare-stage':c.add_argument('--stage',choices=('paused','in-progress'),required=True)
         if name=='get':c.add_argument('--raw',action='store_true')
         if name=='adopt':c.add_argument('--metadata-file',required=True)
         if name=='update':c.add_argument('--title');c.add_argument('--body-file')
@@ -641,7 +774,9 @@ def main():
         elif args.command=='adopt':result=t.adopt(args.number,args.expected,json.loads(workspace.safe_path(args.metadata_file).read_text()))
         elif args.command=='create':result=t.create(args.title,workspace.safe_path(args.body_file).read_text(),args.operation)
         elif args.command=='update':result=t.update(args.number,args.expected,args.title,workspace.safe_path(args.body_file).read_text() if args.body_file else None)
-        elif args.command=='start':result=t.start(args.number,args.expected)
+        elif args.command=='start':result=t.start(args.number,args.expected,args.task)
+        elif args.command=='pause':result=t.pause(args.number,args.expected,args.task)
+        elif args.command=='prepare-stage':result=t.prepare_stage(args.number,args.expected,args.task,args.stage)
         elif args.command=='awaiting-push':result=t.awaiting_push(args.number,args.expected,args.commit,args.target,args.task)
         else:result=t.complete(args.number,args.expected)
         print(json.dumps(result,ensure_ascii=False,indent=2))
