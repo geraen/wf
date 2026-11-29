@@ -41,7 +41,11 @@ The read-only helper checks the root and nested workspace packages for
 `node_modules`, `node_modules/.bin` and `node_modules/.pnpm`. Paths may be
 absent in a clean checkout. If a path resolves outside the checkout or cannot
 be resolved, stop before running the command and report the offending path.
-Use the existing consent policy for installation or cleanup.
+A [locked, project-local install](consent-policy.md#tier-a-automatic) required
+by an authorized phase is already covered by that authorization. After the
+dependency check passes, install and continue in the same invocation. Workers
+inherit this scope. Follow the existing consent policy for changes to dependency
+declarations or versions, and for cleanup.
 
 ## Tracker prerequisite
 

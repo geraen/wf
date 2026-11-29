@@ -34,6 +34,9 @@ inputs. These scenarios are acceptance cases, not a claim of automated coverage.
 | Capacity four, root + two live workers | Dispatch at most one additional worker; pending axes stay queued |
 | Capacity unknown | No dispatch; run sequentially and label review fallback |
 | Capacity exhausted or rejected by runtime | No busy retry or quality-cycle increment; undispatched work runs sequentially or hands off without an occupied worker |
+| Authorized run needs dependencies in a clean worker or combined checkout | Check paths, install the existing locked dependencies locally, and continue through verification without a consent prompt |
+| Locked installation would require new resolution, a lockfile change, or a global package | Preserve the declared dependency state and ask before taking that action |
+| Read-only status command encounters a checkout without packages | Read status without installing dependencies |
 | Verification worker invokes nested simplify/fix | Same worker performs bounded nested work, no spawn |
 | Timed-out worker not confirmed terminated | Slot remains occupied; do not oversubscribe |
 | Several separate user chats | No invented shared quota or global scheduler; runtime quota rejection uses fallback |

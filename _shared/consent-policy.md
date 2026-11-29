@@ -23,6 +23,13 @@ Proceed without asking:
 - Create or update local `.gwf/artifacts/<slug>/` files.
 - Update task checkboxes and acceptance criteria after verifying them.
 - Run local build, lint, tests, typecheck, and read-only git status/diff commands.
+- Install the project's existing, lockfile-pinned dependencies when needed for
+  an authorized task or phase. Use the project's package manager in its locked
+  or frozen mode and keep dependency declarations, versions, and lockfile
+  unchanged. This covers isolated worker, verification, and integration
+  checkouts, as well as retries. Follow the [worktree isolation and path
+  checks](phase-lifecycle.md#worktree-dependency-isolation) and proceed without
+  a separate consent prompt.
 - Fix local code for the active task.
 - Retry verify/fix loops up to the configured limit.
 
@@ -50,7 +57,9 @@ no push, PR creation, publication of unrelated data or new product changes.
 
 Ask before doing:
 
-- Install, upgrade, or remove dependencies.
+- Add, upgrade, or remove declared dependencies, change the dependency
+  resolution or lockfile, install without a reproducible lock, or install
+  packages globally or outside the project.
 - Run migrations or destructive database commands against developer/production data.
 - Delete user files or large artifact trees.
 - Change secrets, env files, credentials, or production config.
