@@ -52,7 +52,7 @@ all files in the security policy scope regardless of task scope.
 ## Local archives and ignore rules
 
 Repository `.gitignore` rules take priority over WF artifact-staging instructions.
-Keep `.gwf/archive/**` and `.gwf/closeout/**` local and exclude them from new
+Keep `.wf/archive/**` and `.wf/closeout/**` local and exclude them from new
 commits and PR changes. Closeout journals remain available for safe recovery.
 Never force-add ignored WF artifacts. Ignore rules do not untrack existing files;
 cleanup of previously committed archives needs separate explicit authorization

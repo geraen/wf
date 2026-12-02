@@ -64,8 +64,8 @@ temporary index.
    verification/review fingerprints and current target HEAD. Recheck readiness;
    a changed source or requirement returns to verify/review, never publishes
    the pre-wait candidate. Preserve user authorization within its agreed scope.
-3. Check for this task's exact hub `.gwf/integrations/<directory-key>.md` and
-   `.gwf/closeout/<directory-key>.md`. Reject symlinks and unsafe ancestors. If
+3. Check for this task's exact hub `.wf/integrations/<directory-key>.md` and
+   `.wf/closeout/<directory-key>.md`. Reject symlinks and unsafe ancestors. If
    either indicates an unfinished transaction, use recovery below, not a new
    commit. An unfinished integration for a different task is reported by the
    persistent resource lock; never scan all journals or steal its lock.

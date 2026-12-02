@@ -14,7 +14,7 @@ Use before a feature exists, or for the exact active discovery feature explicitl
 paused for this map under `../wf-discovery/SKILL.md`, when a destination has a
 material decision tree too large for one feature or session. Preserve the origin
 feature and research; do not create another feature. Create or resume the exact
-`.gwf/wayfinders/<slug>/` with `MAP.md` and numbered decision records under `decisions/`. Before reading
+`.wf/wayfinders/<slug>/` with `MAP.md` and numbered decision records under `decisions/`. Before reading
 or writing, validate the slug as one safe path component and require the exact
 map and decision paths to remain inside this project; reject absolute paths,
 `..`, symlinks and symlink ancestors. On unsafe or ambiguous paths stop without
@@ -42,7 +42,7 @@ backlog mapping and perform only the guarded origin handoff below; if any mapped
 conflicting, stop without inventing it. This makes an interrupted handoff resumable. Use inspection or
 `wf-research` for facts, a small text/source proof under the map for a
 prototype, or the material-decision frontier rules from `wf-grilling` for a
-human choice. Do not create `.gwf/artifacts/<slug>/`, run `$wf run`, or read
+human choice. Do not create `.wf/artifacts/<slug>/`, run `$wf run`, or read
 unrelated maps.
 
 For GitHub projects use `../_shared/tracker-adapter-contract.md`: create/reuse
@@ -127,6 +127,6 @@ discovery`. On later `$wf #<id>` resumes apply normal index/hash/drift checks;
 never infer unchanged sources for an unverified legacy task. Repeating completion
 must not duplicate rows or handoffs, overwrite user text, or reset progress. Preserve the relationship
 between items and map, including dependencies in `Depends`; a shared design or
-foundation may precede independently deliverable items when actually required. The completed map stays in `.gwf/wayfinders/<slug>/` and
-is never moved to `.gwf/archive/`. `$wf #<id>` reads the linked map and needed
+foundation may precede independently deliverable items when actually required. The completed map stays in `.wf/wayfinders/<slug>/` and
+is never moved to `.wf/archive/`. `$wf #<id>` reads the linked map and needed
 decisions as specified by the router.

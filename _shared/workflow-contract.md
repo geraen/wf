@@ -46,8 +46,8 @@ it is not a public `$wf research` command.
 
 ## State
 
-Active project work lives in `.gwf/artifacts/<slug>/`. Completed history moves
-to `.gwf/archive/<slug>/` under the archive contract. Resolve the source through
+Active project work lives in `.wf/artifacts/<slug>/`. Completed history moves
+to `.wf/archive/<slug>/` under the archive contract. Resolve the source through
 `tracker-adapter-contract.md`: GitHub Issues on GitHub projects, editable local
 `docs/BACKLOG.md` elsewhere. On GitHub the file is a generated overview.
 A standalone light request has an exact local run key and no tracker item.
@@ -58,7 +58,7 @@ an intermediate issue file.
 
 Required active-artifact files are `TASKS.md` and `STATUS.md`. `VERIFY.md` and
 `REVIEW.md` are required only after their phases run. Use
-`<!-- gwf-schema: 2 -->` in every new v2 artifact.
+`<!-- wf-schema: 2 -->` in every new v2 artifact.
 
 Legacy v1 artifacts are read-only:
 

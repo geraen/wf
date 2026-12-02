@@ -359,7 +359,7 @@ class Tracker:
             if record is None:
                 require(self.backend == 'local' and legacy_slug, 'an exact run is required')
                 keys = (f'T{number}_{legacy_slug}', legacy_slug)
-                paths = [workspace.safe_path(self.project / '.gwf/artifacts' / key) for key in keys]
+                paths = [workspace.safe_path(self.project / '.wf/artifacts' / key) for key in keys]
                 require([p.name for p in paths if p.exists()] == [task], 'an exact legacy run is required')
                 require(not any(p.name in state['tasks'] for p in paths), 'legacy run conflicts with a registry binding')
                 root = self.project
@@ -377,7 +377,7 @@ class Tracker:
                 root = Path(record['worktree'])
             require(owner and owners.get('task-' + task) == owner, 'run requires task ownership')
 
-        artifacts = workspace.safe_path(root / '.gwf/artifacts' / task)
+        artifacts = workspace.safe_path(root / '.wf/artifacts' / task)
         source = f'issue: {self.repository}#{number}' if self.backend == 'github' else f'backlog: #{number}'
         reports = []
         for name in ('STATUS.md', 'TASKS.md'):
@@ -386,7 +386,7 @@ class Tracker:
             report = path.read_text()
             sources = re.findall(r'^Source ((?:issue|backlog): .+)$', report, re.M)
             legacy_tasks = record is None and name == 'TASKS.md' and not sources
-            require('<!-- gwf-schema: 2 -->' in report.splitlines()
+            require('<!-- wf-schema: 2 -->' in report.splitlines()
                     and (sources == [source] or legacy_tasks),
                     f'exact run identity missing or conflicting in {name}')
             reports.append(report)
@@ -673,7 +673,7 @@ class Tracker:
         require(self.backend=='github','only GitHub backlogs need migration')
         portable=self.config.get('migration',{})
         if portable.get('phase')=='complete':return self.completed_migration(portable)
-        journal=workspace.safe_path(self.project/'.gwf/operations/tracker-migration.json')
+        journal=workspace.safe_path(self.project/'.wf/operations/tracker-migration.json')
         if journal.exists():
             saved=json.loads(journal.read_text())
             require(saved.get('repository')==self.repository,'migration repository differs')

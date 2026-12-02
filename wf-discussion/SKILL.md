@@ -22,7 +22,7 @@ acceptance from the fallback. Do not convene reviewers for an obvious choice.
 
 For an active feature, require the workflow contract's decision gate and do
 not repeat an accepted decision. Write the result to
-`.gwf/artifacts/<slug>/DECISION.md`, keep `Phase: discovery` in `STATUS.md`,
+`.wf/artifacts/<slug>/DECISION.md`, keep `Phase: discovery` in `STATUS.md`,
 and set its next action to `$wf discovery <slug>` so discovery resumes with
 the accepted decision. If the gate does not qualify, make no decision record
 and return the same discovery next action.

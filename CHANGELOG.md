@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Moved project workflow data to `.wf/` and removed the previous command alias.
+
 ## 2026-11-17 — GitHub Issues tracker
 
 - GitHub Issues are canonical for GitHub projects; local projects keep the guarded backlog.
@@ -79,7 +83,7 @@
 ## 2.1.0 — 2026-07-18
 
 - Removed the intermediate local issue tracker.
-- Added `/gwf #<id>` to start an Open backlog item directly as a feature.
+- Added a command to start an Open backlog item directly as a feature.
 - Added backlog `in-progress` and automatic Done transitions.
 
 ## 2.0.0 — 2026-07-18
@@ -91,8 +95,8 @@
 - Added a stdlib package validator.
 # WF migration
 
-- Renamed the primary workflow command to `$wf`; `$gwf` is a one-cycle alias.
-- Renamed internal `gwf-*` modules to `wf-*` and added composable engineering
+- Renamed the primary workflow command to `$wf`.
+- Renamed internal modules to use the `wf-*` prefix and added composable engineering
   disciplines and shared contracts.
 
 ## 2026-11-01

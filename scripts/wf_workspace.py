@@ -343,7 +343,7 @@ def scoped_paths(paths, context):
         if (not isinstance(path, str) or any(ord(char) < 32 for char in path)
                 or any(part in ("", ".", "..", ".git") for part in path.split("/"))):
             raise Blocked("expected literal project-relative file paths")
-    if any(path.split("/")[0] in (".gwf", "graphify-out") or path == BACKLOG_PATH for path in paths):
+    if any(path.split("/")[0] in (".wf", "graphify-out") or path == BACKLOG_PATH for path in paths):
         raise Blocked("operational files cannot be source paths")
 
 
@@ -420,7 +420,7 @@ def start(args):
     with guard(root):
         state = load(root)
         require_hub(hub, state)
-        migration = safe_path(hub / ".gwf/operations/tracker-migration.json")
+        migration = safe_path(hub / ".wf/operations/tracker-migration.json")
         if migration.exists() and json.loads(migration.read_text()).get("phase") != "complete":
             raise Blocked("tracker migration pending; finish migration before starting tasks")
         tracker = issue_binding(args, hub)
@@ -441,7 +441,7 @@ def start(args):
             scoped_paths(args.path, args.context)
             if active_current(state) or live_queue(validate_queue(state), time.time()):
                 raise Blocked("current checkout reserved or integration already queued")
-            active = safe_path(hub / ".gwf/artifacts")
+            active = safe_path(hub / ".wf/artifacts")
             if active.exists() and any(active.iterdir()):
                 raise Blocked("current checkout has existing WF artifacts; resolve their ownership first")
             record = {"worktree": str(hub), "branch": target, "target": target,
@@ -797,8 +797,8 @@ def finish(args):
                     or state["owners"].get("integration") != args.owner):
                 raise Blocked("current task requires its reconciled publication and integration ownership")
         git(hub, "merge-base", "--is-ancestor", args.commit, f"refs/heads/{state['target']}")
-        active = safe_path(Path(record["worktree"]) / ".gwf/artifacts" / task)
-        archive = safe_path(hub / ".gwf/archive" / task)
+        active = safe_path(Path(record["worktree"]) / ".wf/artifacts" / task)
+        archive = safe_path(hub / ".wf/archive" / task)
         if active.exists() or not archive.is_dir():
             raise Blocked("closeout paths do not prove completion")
         if record.get("lifecycle") == "closed" and record.get("result_commit") != args.commit:

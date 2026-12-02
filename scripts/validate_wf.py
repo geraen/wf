@@ -69,7 +69,6 @@ def validate(root):
     for name in COMMANDS | DISCIPLINES | {""}:
         directory = "wf" + ("-" + name if name else "")
         text(directory + "/SKILL.md")
-    text("gwf/SKILL.md")
     for resource in ("workflow-contract", "artifact-contract", "archive-contract", "consent-policy",
                      "parallel-policy", "multi-task-contract", "current-checkout", "agent-budget", "phase-lifecycle",
                      "evidence-contract", "test-seam-contract", "review-continuation", "security",
@@ -102,12 +101,11 @@ def validate(root):
                 for key in ("name", "description"):
                     check(bool(re.search(r"^" + key + r":\s*\S", front[1], re.M)), label + ": missing " + key)
                 check(not re.search(r"^version:", front[1], re.M), label + ": version belongs in changelog")
-            if path.parent.name not in ("gwf", "wf-evolve"):
+            if path.parent.name != "wf-evolve":
                 check("../_shared/phase-lifecycle.md" in source, label + ": missing lifecycle entry")
-        check(".gwf/issues" not in source, label + ": obsolete issue tracker")
-        check(not re.search(r"`[/$]gwf-[a-z]", source), label + ": obsolete public spelling")
+        check(".wf/issues" not in source, label + ": obsolete issue tracker")
         for ref in re.findall(r"`([^`\n]+\.(?:md|py)(?:#[a-z0-9-]+)?)`", source):
-            if ref.startswith((".gwf/", "docs/", "prototype/", "/")) or "/" not in ref or "<" in ref:
+            if ref.startswith((".wf/", "docs/", "prototype/", "/")) or "/" not in ref or "<" in ref:
                 continue
             target, _, anchor = ref.partition("#")
             base = root if target.startswith(("_shared/", "wf-")) else path.parent
@@ -130,7 +128,6 @@ def validate(root):
     check(set(found) == COMMANDS, "router: missing or unknown command routes")
     for command, target in found.items():
         check(target == "../wf-" + command + "/SKILL.md", "router: wrong target for " + command)
-    check("../wf/SKILL.md" in text("gwf/SKILL.md"), "alias: missing sole router reference")
 
     lifecycle = text("_shared/phase-lifecycle.md")
     owners = table(lifecycle, "Rule")

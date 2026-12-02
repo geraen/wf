@@ -167,8 +167,8 @@ operations retain their stop/recovery rules. [Consent policy](_shared/consent-po
 
 ## Storage
 
-- `.gwf/artifacts/<slug>/`: feature state and reports.
-- `.gwf/archive/<slug>/`: local completed history, excluded from Git submission;
+- `.wf/artifacts/<slug>/`: feature state and reports.
+- `.wf/archive/<slug>/`: local completed history, excluded from Git submission;
   repository `.gitignore` takes priority. Read only on explicit request and
   never scan it in ordinary WF commands. Explicit submit and PR commands may
   read only the selected task reports under the archive contract.
@@ -178,7 +178,7 @@ operations retain their stop/recovery rules. [Consent policy](_shared/consent-po
   dependencies before creating or resuming its feature artifact. The runner continues through checks and local integration in
   the configured target branch unless a decision, consent boundary or blocker
   requires it to stop.
-- `.gwf/wayfinders/<slug>/`: local pre-feature decision maps; ordinary WF
+- `.wf/wayfinders/<slug>/`: local pre-feature decision maps; ordinary WF
   status does not scan them; starting a linked backlog item reads its exact map
   and relevant decisions.
 
@@ -195,9 +195,8 @@ stays open until publication is verified.
 The router also archives completed v1 history without rewriting it. Migrate an
 active v1 feature with `$wf migrate <slug>` after confirmation.
 
-`$wf-run` remains a deprecated compatibility spelling of `$wf run`. `$gwf`
-remains a compatibility alias for one release cycle; use `$wf` in all new
-prompts and documentation.
+`$wf-run` remains a deprecated compatibility spelling of `$wf run`.
+For existing projects, follow [the artifact migration guide](MIGRATION.md).
 
 Run `python3 scripts/validate_wf.py .` after editing the package.
 

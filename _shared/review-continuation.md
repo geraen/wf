@@ -28,7 +28,7 @@ not only hashes of previously listed paths, so new relevant files are detected.
 
 Before replacing REVIEW.md or its baseline, preserve the prior self-contained
 report and its immutable input bundle under
-`.gwf/artifacts/<slug>/review-history/<run-id>/`. At finalization, preserve the
+`.wf/artifacts/<slug>/review-history/<run-id>/`. At finalization, preserve the
 current report and input bundle there for the next review, even after pass.
 Use existing artifact/hash tooling; do not add a service or dependency. Do not
 copy ignored/private inputs outside declared review scope. These raw bundles
@@ -44,7 +44,7 @@ before archival; it preserves self-contained final and historical reports.
 Do not compress snapshots as a substitute for cleanup. An archived report is
 historical evidence, not a reusable candidate baseline. A new review after
 closeout requires a fresh snapshot and full coverage of the required axes.
-Under this boundary, ordinary review never reads `.gwf/archive/`; preserve old reports and do not
+Under this boundary, ordinary review never reads `.wf/archive/`; preserve old reports and do not
 migrate existing archives.
 
 Compare original base to the current candidate for whole-task context, and the

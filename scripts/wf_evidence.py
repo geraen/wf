@@ -112,7 +112,7 @@ def entry(root, value, recovery=False, task=None):
     require(stat.S_ISREG(info.st_mode), "scope must contain regular files, symlinks or explicit absence")
     if recovery:
         parts = PurePosixPath(value).parts
-        own_report = (len(parts) == 4 and parts[:2] in ((".gwf", "artifacts"), (".gwf", "archive"))
+        own_report = (len(parts) == 4 and parts[:2] in ((".wf", "artifacts"), (".wf", "archive"))
                       and parts[2] == task and parts[3] in ("STATUS.md", "TASKS.md", "VERIFY.md", "REVIEW.md"))
         if not own_report:
             readable_source(root, value)

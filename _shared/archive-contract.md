@@ -52,7 +52,7 @@ after local publication, reconciliation and archival.
   artifact and completes the backlog row where applicable. `$wf submit` must not change either lifecycle
   state.
 - After the review cleanup below, move the remaining directory from
-  `.gwf/artifacts/<directory-key>/` to `.gwf/archive/<directory-key>/` without
+  `.wf/artifacts/<directory-key>/` to `.wf/archive/<directory-key>/` without
   rewriting, merging, or deleting retained contents. For new backlog-sourced
   features, the directory key is `T<id>_<backlog-slug>`; keep the backlog Slug
   unchanged. Legacy-complete moves, existing directory names, and reconciliation
@@ -64,7 +64,7 @@ after local publication, reconciliation and archival.
 - The move is Tier B: perform it without separate confirmation and report it
   in the next status update.
 - Active, blocked, invalid, and v2 artifacts whose closeout is unproved stay in
-  `.gwf/artifacts/`.
+  `.wf/artifacts/`.
 
 ## Review cleanup before closeout
 
@@ -119,7 +119,7 @@ required coverage. No existing archived history is rewritten or cleaned.
 ## Interrupted closeout recovery
 
 Before any cleanup or backlog/directory mutation, `$wf check` writes a durable,
-task-specific `.gwf/closeout/<directory-key>.md` journal. Validate the directory
+task-specific `.wf/closeout/<directory-key>.md` journal. Validate the directory
 key as a single safe path component and require the resolved journal path to stay
 inside the project. Reject symlinks for the journal and all its ancestors before
 reading or writing; reject unsafe or conflicting paths without mutation. Create a
@@ -176,7 +176,7 @@ this reports historical closeout, not a new integrity audit of archive contents.
 ## Read boundary
 
 Ordinary WF status, start, phase, check and run commands must never enumerate or
-read `.gwf/archive/`. They may check only the exact destination path before a
+read `.wf/archive/`. They may check only the exact destination path before a
 move. The sole `$wf check` exception is the exact-task interrupted closeout
 recovery above, guarded by a verified unfinished journal; never enumerate the
 archive or write to an archived file. Explicit `$wf submit` may read only the exact archived `TASKS.md`,

@@ -18,7 +18,7 @@ about feasibility, state, or experience cannot be settled from code, research,
 or discussion. Do not use it for an unknown fact or an ordinary material
 choice.
 
-Create `.gwf/artifacts/<slug>/prototype/PROTOTYPE.md`. State the exact question,
+Create `.wf/artifacts/<slug>/prototype/PROTOTYPE.md`. State the exact question,
 choose `logic` or `UI`, and give the smallest runnable scenarios and the project's
 run command. Build in the bound task workspace using project code and tooling;
 do not create a separate application, build setup, or hand-recreated design.

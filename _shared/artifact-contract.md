@@ -6,7 +6,7 @@ worktree, local branch, target branch, base commit and exact directory key, with
 candidate trees including uncommitted changes; use selected task/dependency
 evidence (Issue fingerprints or local rows), never the generated overview or
 the entire mutable local backlog. Integration evidence is stored in the
-hub's task-specific `.gwf/integrations/<directory-key>.md`, including the checked
+hub's task-specific `.wf/integrations/<directory-key>.md`, including the checked
 candidate and target/result commit. It is local and never committed. Final
 archived reports are self-contained; the selected record is operational recovery
 and submission provenance, not a substitute for valid verify/review.
@@ -69,7 +69,7 @@ Cycle fields follow `phase-lifecycle.md`.
 Use this marker in new files:
 
 ```markdown
-<!-- gwf-schema: 2 -->
+<!-- wf-schema: 2 -->
 ```
 
 Do not overwrite non-generated user text. Append or patch it visibly. Missing
@@ -110,7 +110,7 @@ Security rerun/verifier reasons and finding
 classification (blocker, concrete risk, optional recommendation).
 
 Preserve the report and reproducible raw-input bundle for each closed valid run
-under `.gwf/artifacts/<slug>/review-history/<run-id>/`, with path membership,
+under `.wf/artifacts/<slug>/review-history/<run-id>/`, with path membership,
 content/mode hashes, verification and axis evidence until successful check.
 Preserve prior REVIEW.md before replacement; final and historical reports remain
 after closeout, but registered raw inputs, patches and operational metadata do

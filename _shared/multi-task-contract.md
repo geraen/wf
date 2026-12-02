@@ -46,7 +46,7 @@ exception, an explicit branch prohibition takes precedence: report the conflict
 and wait for user direction rather than overriding it or silently sharing files.
 Final integration uses the policy's target, never a temporary branch. Record its directory key, hub,
 worktree, branch, target and base commit in STATUS.md. Artifacts live at
-`<task-worktree>/.gwf/artifacts/<directory-key>/`. The local registry points to
+`<task-worktree>/.wf/artifacts/<directory-key>/`. The local registry points to
 that exact directory; never scan other worktrees or archives to guess ownership.
 `docs/BACKLOG.md` in task worktrees is a non-authoritative Git snapshot: do not
 edit, stage, or use it for workflow routing. Read the hub backlog and exact hub

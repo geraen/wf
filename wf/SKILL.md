@@ -58,8 +58,7 @@ No subcommand means status. Router-owned arguments remain `$wf #<id>`,
 `$wf light`, `$wf full`, and `$wf migrate <slug>`.
 
 `$wf-run` is a deprecated compatibility spelling of `$wf run`: route it to
-the same `wf-run` implementation and preserve its arguments. `$gwf` remains
-the separate one-release compatibility alias for the `$wf` namespace.
+the same `wf-run` implementation and preserve its arguments.
 
 ## Tracker routing
 
@@ -117,15 +116,15 @@ worktree; never silently use another chat's task.
 
 1. Read Done rows from `docs/BACKLOG.md`. For each row with a non-empty `Directory` other than `—`,
    validate it under the path contract and check only that exact active path.
-   Otherwise check the exact `.gwf/artifacts/T<id>_<slug>/` path; if absent, check the legacy
-   `.gwf/artifacts/<slug>/` path. Apply the archive contract before reading the
+   Otherwise check the exact `.wf/artifacts/T<id>_<slug>/` path; if absent, check the legacy
+   `.wf/artifacts/<slug>/` path. Apply the archive contract before reading the
    matching artifact. An invalid explicit Directory blocks rather than falling back.
-2. Inspect only the remaining `.gwf/artifacts/*/` directories. Archive a
+2. Inspect only the remaining `.wf/artifacts/*/` directories. Archive a
    legacy v1 directory immediately after classifying it as `legacy-complete`;
    leave active and invalid directories in place.
-3. Never enumerate or read `.gwf/archive/`; check only an exact destination
+3. Never enumerate or read `.wf/archive/`; check only an exact destination
    path required by an archive move.
-   Never enumerate or read `.gwf/wayfinders/` during status; maps are opened
+   Never enumerate or read `.wf/wayfinders/` during status; maps are opened
    only by `$wf wayfinder <slug>` or the backlog handoff below.
 4. For active work, select `light` unless a full trigger in the workflow
    contract applies. Respect an explicit `light` or `full` argument.
@@ -146,7 +145,7 @@ For `$wf #<id>`:
    and resume. Report the blocking IDs and reason without changing the backlog
    or existing artifacts. Do not bypass a dependency automatically.
 4. If `Context` names a Wayfinder map, before any reads validate the path as
-   `.gwf/wayfinders/<slug>/MAP.md` inside the project: reject absolute paths,
+   `.wf/wayfinders/<slug>/MAP.md` inside the project: reject absolute paths,
    `..`, symlinks and symlink ancestors for the map, index records and their
    directory. Then before any writes read that exact map
    and validate its `Decision index` and explicit association for this item
@@ -175,8 +174,8 @@ For `$wf #<id>`:
    `T<id>_<slug>` as the artifact directory key.
 7. For a new item, classify light/full and reserve the selected workspace before
    marking the row `in-progress`. Create
-   `.gwf/artifacts/<slug>/STATUS.md` and `TASKS.md` with
-   `<!-- gwf-schema: 2 -->` and `Source backlog: #<id>`. Here `<slug>` is the
+   `.wf/artifacts/<slug>/STATUS.md` and `TASKS.md` with
+   `<!-- wf-schema: 2 -->` and `Source backlog: #<id>`. Here `<slug>` is the
    directory key `T<id>_<backlog-slug>`; keep the backlog Slug unprefixed. Write
    the prepared map handoff and hashes once in the new `TASKS.md` when applicable.
    For an in-progress or paused item, resume the existing valid artifacts without creating,

@@ -35,7 +35,7 @@ merging a different PR or deleting protected branches.
   the PR reports `merged=true` before deleting any branch. If the merge fails,
   preserve all branches and report the reason.
 - Never delete `main` or `develop`, locally or remotely, under any condition.
-  Automatic cleanup requires the exact `.gwf/pr-branches/<PR-number>.md`
+  Automatic cleanup requires the exact `.wf/pr-branches/<PR-number>.md`
   provenance record created by `$wf pr`, matching the current repository host
   and identity, PR number and URL, source repository, and branch name. The record
   must establish that WF created this branch for this PR; its name alone is not

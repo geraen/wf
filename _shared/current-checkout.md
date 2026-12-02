@@ -32,7 +32,7 @@ Pass the existing `--issue-repository` and `--issue-number` for GitHub, or
 `L_<slug>` key and neither tracker argument, including if it is explicitly
 isolated. Record the returned base, source,
 paths, checkout and target in the standard TASKS/STATUS artifacts at
-`HUB/.gwf/artifacts/KEY/`. Apply the normal tracker start **after** the helper
+`HUB/.wf/artifacts/KEY/`. Apply the normal tracker start **after** the helper
 has reserved the checkout and acquired task and integration ownership. Pass
 `WF_OWNER_TOKEN` for issue mutations as usual. Standalone tasks do not create
 or change a tracker item. Verify the live requirements and dependencies at

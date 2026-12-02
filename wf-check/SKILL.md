@@ -50,7 +50,7 @@ not stale registered evidence. Binding does not register or relocate legacy work
 ## Recovery
 
 Before requiring an active artifact, resolve the exact task and inspect its
-exact `.gwf/closeout/<directory-key>.md` journal if present. Route a verified
+exact `.wf/closeout/<directory-key>.md` journal if present. Route a verified
 unfinished closeout to the archive recovery procedure below, including when the
 active directory is absent. Missing or unproven recovery evidence blocks
 mutation. If a matching completed journal proves the tracker-specific outcome and exact archive
@@ -79,13 +79,13 @@ or slug alone is not proof. For that unique match, change Stage from `—` to
 `in-progress` and preserve all other row data; an already `in-progress` row is
 unchanged. Any other or malformed stage blocks binding. Before updating
 `STATUS.md`, ensure this matched row’s `Context` contains the exact active
-`.gwf/artifacts/<directory-key>/` path once, appending without replacing its
+`.wf/artifacts/<directory-key>/` path once, appending without replacing its
 existing text; a conflicting feature path blocks. On retry reuse the same exact
 path, never append a duplicate. If matches are ambiguous, duplicated, inconsistent,
 or already Done, stop and report; do not create or bind another row. If no row
 matches and no possible duplicate remains, create one Open row using a new
 unique positive ID, the active task description, an unprefixed slug, `Stage:
-in-progress`, and `Source: user`; record the exact active `.gwf/artifacts/<directory-key>/`
+in-progress`, and `Source: user`; record the exact active `.wf/artifacts/<directory-key>/`
 path in `Context` and preserve all other rows. Search for that exact path again
 on retry before creating a row, so interruption before updating `STATUS.md`
 reuses the same item; stop on multiple matches. If the backlog file
@@ -222,7 +222,7 @@ merely change the Open row's `Stage` to `Done`; the row must be absent from Open
 and present under `## Done`. Do not move an item on `blocked` or an unaccepted
 risk; a fully accepted non-blocking risk may close.
 Before changing the backlog, verify that the archive destination does not exist at
-`.gwf/archive/<directory-key>/`; after moving the row to Done, move the complete
+`.wf/archive/<directory-key>/`; after moving the row to Done, move the complete
 feature directory there under the archive contract in the same run. Then verify
 the closeout invariant: the feature is absent from Open, exists in Done with the
 feature slug (the unprefixed Slug), the exact `Directory` key when the column

@@ -201,7 +201,7 @@ class TrackerTests(unittest.TestCase):
         (self.root / 'initial').write_text('checked')
         candidate = cli('current', 'candidate', *task)
         result = cli('current', 'publish', *task, '--tree', candidate['tree'], '--message', 'Text fix')
-        (self.root / '.gwf/archive/T1_text').mkdir(parents=True)
+        (self.root / '.wf/archive/T1_text').mkdir(parents=True)
         cli('finish', *task, '--commit', result['commit'])
         self.t.awaiting_push(1, issue['fingerprint'], result['commit'], 'main', task='T1_text')
         cli('current', 'release', *task)
@@ -344,7 +344,7 @@ class TrackerTests(unittest.TestCase):
         with self.assertRaisesRegex(tracker.Blocked,'stage'):
             self.t.migrate()
         self.assertEqual(self.api.mutations,[])
-        self.assertFalse((self.root/'.gwf/operations/tracker-migration.json').exists())
+        self.assertFalse((self.root/'.wf/operations/tracker-migration.json').exists())
         path.write_text(original)
         self.git('add','docs/BACKLOG.md');self.git('commit','-m','corrected stage')
         self.assertEqual(self.t.migrate()['mapping'],{'9':1})
@@ -354,7 +354,7 @@ class TrackerTests(unittest.TestCase):
         path.write_text(path.read_text().replace('| P1 | — |','| P1 | #9 |'))
         self.git('add','docs/BACKLOG.md');self.git('commit','-m','cycle')
         with self.assertRaises(tracker.Blocked):self.t.migrate()
-        journal=self.root/'.gwf/operations/tracker-migration.json'
+        journal=self.root/'.wf/operations/tracker-migration.json'
         self.assertFalse(journal.exists())
         self.assertEqual(self.api.issues,[])
         path.write_text(path.read_text().replace('| P1 | #9 |','| P1 | — |'))
@@ -405,7 +405,7 @@ class TrackerTests(unittest.TestCase):
         issue=copy.deepcopy(self.api.issues[0])
         self.api.mutations.clear()
         self.assertEqual(self.t.migrate(),result)
-        (self.root/'.gwf/operations/tracker-migration.json').unlink()
+        (self.root/'.wf/operations/tracker-migration.json').unlink()
         self.assertEqual(tracker.Tracker(self.root,api=self.api).migrate(),result)
         self.assertEqual(self.api.mutations,[])
         self.assertEqual(self.api.issues[0],issue)
@@ -433,7 +433,7 @@ class TrackerTests(unittest.TestCase):
         self.api.fail=True
         with self.assertRaises(tracker.Blocked):self.t.migrate()
         import json
-        journal=self.root/'.gwf/operations/tracker-migration.json'
+        journal=self.root/'.wf/operations/tracker-migration.json'
         data=json.loads(journal.read_text())
         data['rows']['Open']['9']['Описание']='Unapproved replacement'
         journal.write_text(json.dumps(data))
@@ -478,9 +478,9 @@ class TrackerTests(unittest.TestCase):
 
 
     def pause_artifacts(self, project, task, source):
-        directory = project / '.gwf/artifacts' / task
+        directory = project / '.wf/artifacts' / task
         directory.mkdir(parents=True)
-        header = f'<!-- gwf-schema: 2 -->\nSource {source}\n'
+        header = f'<!-- wf-schema: 2 -->\nSource {source}\n'
         status = directory / 'STATUS.md'
         status.write_text(header + f'Phase: plan\nNext action: $wf implement {task}\n')
         (directory / 'TASKS.md').write_text(header + '- [ ] Implement agreed work\n')
@@ -548,7 +548,7 @@ class TrackerTests(unittest.TestCase):
         workspace.init(workspace.parser().parse_args(['init', '--hub', str(self.root), '--target', 'main']))
         status = self.pause_artifacts(self.root, 'task', 'backlog: #1')
         status.write_text(status.read_text().replace('Phase: plan', 'Phase: discovery'))
-        (status.parent / 'TASKS.md').write_text('<!-- gwf-schema: 2 -->\n- [ ] Discovery\n')
+        (status.parent / 'TASKS.md').write_text('<!-- wf-schema: 2 -->\n- [ ] Discovery\n')
         lock = workspace.parser().parse_args([
             'lock', '--hub', str(self.root), '--resource', 'task-task', '--owner', 'owner',
         ])
@@ -557,7 +557,7 @@ class TrackerTests(unittest.TestCase):
         with patch.dict(os.environ, {'WF_OWNER_TOKEN': 'owner'}):
             paused = local.prepare_stage(1, expected, 'task', 'paused')
         self.assertIn('| 1 | paused | task |', paused['text'])
-        self.assertFalse((self.root / '.gwf/artifacts/T1_task').exists())
+        self.assertFalse((self.root / '.wf/artifacts/T1_task').exists())
 
     def test_github_pause_requires_open_started_pre_implementation_run(self):
         issue = self.create()

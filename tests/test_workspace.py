@@ -63,7 +63,7 @@ class WorkspaceTests(unittest.TestCase):
                         "--owner", owner, *args, ok=ok)
 
     def finish_current(self, task, result):
-        archive = self.hub / ".gwf" / "archive" / task
+        archive = self.hub / ".wf" / "archive" / task
         archive.mkdir(parents=True)
         self.cli("finish", "--hub", self.hub, "--task", task, "--owner", "owner", "--commit", result)
         self.current("release", task=task)
@@ -280,7 +280,7 @@ class WorkspaceTests(unittest.TestCase):
         record = self.cli(*args)
         self.assertEqual(record["tracker"], {"backend": "github", "repository": "example/project", "number": 1})
         self.assertIn("identity", self.cli(*args[:-3], "different/project", "--issue-number", "1", ok=False))
-        journal = self.hub / ".gwf/operations/tracker-migration.json"
+        journal = self.hub / ".wf/operations/tracker-migration.json"
         journal.parent.mkdir(parents=True)
         journal.write_text(json.dumps({"phase": "creating"}))
         self.assertIn("migration pending", self.cli(*args, ok=False))
@@ -518,7 +518,7 @@ class WorkspaceTests(unittest.TestCase):
         commit = self.git("rev-parse", "HEAD")
         finish = ("finish", "--hub", self.hub, "--task", "T1_one", "--owner", "coordinator", "--commit", commit)
         self.cli(*finish, ok=False)
-        archive = self.hub / ".gwf/archive/T1_one"
+        archive = self.hub / ".wf/archive/T1_one"
         archive.mkdir(parents=True)
         self.cli("finish", "--hub", self.hub, "--task", "T1_one", "--owner", "wrong", "--commit", commit, ok=False)
         closed = self.cli(*finish)
@@ -581,7 +581,7 @@ class WorkspaceTests(unittest.TestCase):
         after = {str(p.relative_to(project)): p.read_bytes() for p in project.rglob("*") if p.is_file()}
         self.assertEqual(after, before)
         self.assertFalse((project / ".git/wf").exists())
-        self.assertFalse((project / ".gwf").exists())
+        self.assertFalse((project / ".wf").exists())
 
     def test_preflight_refuses_plain_empty_and_bare_repositories_without_writes(self):
         plain = self.hub.parent / "plain"
@@ -592,7 +592,7 @@ class WorkspaceTests(unittest.TestCase):
         self.git("init", str(plain))
         self.assertIn("HEAD commit", self.cli("preflight", "--project", plain, ok=False))
         self.assertFalse((plain / ".git/wf").exists())
-        self.assertFalse((plain / ".gwf").exists())
+        self.assertFalse((plain / ".wf").exists())
         bare = self.hub.parent / "bare.git"
         self.git("clone", "--bare", str(self.hub), str(bare))
         self.assertIn("Git working tree", self.cli("preflight", "--project", bare, ok=False))
@@ -603,7 +603,7 @@ class WorkspaceTests(unittest.TestCase):
         result = self.cli("preflight", "--project", worktree)
         self.assertEqual(result["project"], str(worktree))
         self.assertEqual(result["head"], self.git("rev-parse", "HEAD"))
-        self.assertFalse((worktree / ".gwf").exists())
+        self.assertFalse((worktree / ".wf").exists())
 
     def test_preflight_blocks_broken_git_metadata_and_ignores_foreign_git_selectors(self):
         plain = self.hub.parent / "plain"

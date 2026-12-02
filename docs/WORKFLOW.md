@@ -90,7 +90,7 @@ flowchart TD
     Issue["GitHub Issue: requirements and status"] -->|GitHub mode: generates a local view| Backlog
     subgraph Hub["Primary checkout (hub)"]
         Backlog["docs/BACKLOG.md"]
-        Archive[".gwf/archive/: completed reports"]
+        Archive[".wf/archive/: completed reports"]
         Target["Configured local target branch"]
     end
     Backlog -->|Local mode: source of task state| Binding
@@ -99,7 +99,7 @@ flowchart TD
     Binding -->|Eligible light task| Target
     subgraph Task["Isolated task worktree"]
         Worktree["Private local branch and working files"]
-        Reports[".gwf/artifacts/: active task state and evidence"]
+        Reports[".wf/artifacts/: active task state and evidence"]
         Worktree --- Reports
     end
     Worktree -->|Checked change| Target
@@ -116,7 +116,7 @@ snapshot of the file. WF routes task operations using the hub's tracker binding.
 The common Git directory holds the registry and locks that bind a task to its
 workspace. The primary checkout handles one current task at a time. Isolated
 tasks have their own linked worktree and private branch. The selected checkout's
-`.gwf/artifacts/<directory-key>/` contains `STATUS.md` (current
+`.wf/artifacts/<directory-key>/` contains `STATUS.md` (current
 phase, blockers, and next action) and `TASKS.md` (scope and acceptance criteria),
 followed by `VERIFY.md` and `REVIEW.md` as those phases finish. These records help
 WF resume the exact run. The hub holds local closeout journals and the archived

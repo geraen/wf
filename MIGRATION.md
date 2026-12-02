@@ -1,20 +1,20 @@
-# GWF → WF migration
+# Move project workflow data to .wf
 
-`$wf` is the primary command. All former GWF subcommands retain their behavior
-under `$wf`; `$gwf` routes to the same `wf` router for one release cycle.
+New projects use `.wf/`. For an existing project that used the previous
+artifact root, finish active WF tasks and resolve unfinished operations
+before switching the package version.
 
-## Backup and rollback
-
-- Backup: `/Users/geraen/Documents/gwf-pre-wf-2026-09-04.tar.gz`
-- SHA-256: `b06fa69c4209b94a4d28e90dde29e81c79cc11d091697cee08469ef7b2f2c1f5`
-- Verified before migration with `tar -tzf`.
-
-To roll back, move the current package aside and restore the archive:
-
-```sh
-mv /Users/geraen/.hermes/skills/gwf /Users/geraen/.hermes/skills/wf-failed
-tar -C /Users/geraen/.hermes/skills -xzf /Users/geraen/Documents/gwf-pre-wf-2026-09-04.tar.gz
-```
-
-Project artifacts remain under `.gwf/` and keep the v2 marker; this migration
-does not rewrite active or archived project history.
+1. Check the project hub and any linked worktrees for the previous hidden
+   artifact root. Identify it by its WF data, such as `artifacts/`,
+   `archive/`, `wayfinders/` or `operations/`. Make a backup before moving it.
+2. In each checkout that has workflow data to move, check for an existing
+   `.wf` directory, file or symlink. If the destination exists, stop and
+   reconcile the contents manually before proceeding.
+3. Rename the previous root to `.wf` in the same checkout. Keep its subtree
+   structure and archived reports intact.
+4. Update project Git exclusions to cover `.wf/`. Update paths in live
+   project records, such as backlog map links, when they point into the old
+   root. If a project keeps reusable v2 templates, update their header to
+   `<!-- wf-schema: 2 -->`.
+5. Run `$wf` in the hub and check that it reports the expected project
+   status before starting another task.

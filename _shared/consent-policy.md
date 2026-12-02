@@ -20,7 +20,7 @@ Classify every action before doing it.
 Proceed without asking:
 
 - Read files and inspect project state.
-- Create or update local `.gwf/artifacts/<slug>/` files.
+- Create or update local `.wf/artifacts/<slug>/` files.
 - Update task checkboxes and acceptance criteria after verifying them.
 - Run local build, lint, tests, typecheck, and read-only git status/diff commands.
 - Install the project's existing, lockfile-pinned dependencies when needed for
@@ -41,8 +41,8 @@ Proceed but mention it in the next status update:
 - Make small local fixes required by checks.
 - Update docs that are directly tied to the current task.
 - Clean generated artifacts created by the current run.
-- Move a completed feature directory from `.gwf/artifacts/<slug>/` to
-  `.gwf/archive/<slug>/` under the archive contract.
+- Move a completed feature directory from `.wf/artifacts/<slug>/` to
+  `.wf/archive/<slug>/` under the archive contract.
 - Mark a local check as skipped with a reason.
 
 ## Authorized tracker operations

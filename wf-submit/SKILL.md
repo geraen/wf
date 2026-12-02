@@ -104,7 +104,7 @@ HEAD; stage only task-owned paths and the already-completed backlog update into
 that index. Verify its exact tree, changed path set, content and modes against
 Closeout evidence before committing, or against the manually reviewed tree hash
 in the legacy exception. Never include unrelated user changes or
-`graphify-out/**`; never stage `.gwf/archive/**` or `.gwf/closeout/**` or bypass ignore rules. Preserve
+`graphify-out/**`; never stage `.wf/archive/**` or `.wf/closeout/**` or bypass ignore rules. Preserve
 the user's real index and working tree. If task paths have staged user changes,
 partial overlaps, unmerged entries, or an exact candidate cannot be isolated,
 stop before committing without changing the real index. Detect concurrent index

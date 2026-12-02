@@ -27,11 +27,11 @@ its temporary PR branch after the target branch is chosen.
   identity under the path contract. Any mismatch, collision or invalid explicit
   key blocks instead of falling back. For a Done task,
   read only its exact archived `TASKS.md`, `STATUS.md`, `VERIFY.md`, and `REVIEW.md` as
-  permitted by the archive contract; never enumerate `.gwf/archive/`.
+  permitted by the archive contract; never enumerate `.wf/archive/`.
 - Without an identifier, use the current task only when its intended commit set
   and verification evidence are unambiguous. Otherwise ask for the task ID or
   slug and wait.
-- Keep `.gwf/archive/**` and `.gwf/closeout/**` local and respect repository `.gitignore`. Do not
+- Keep `.wf/archive/**` and `.wf/closeout/**` local and respect repository `.gitignore`. Do not
   introduce archive files into the PR even if a selected historical commit
   contains them; prepare the task changes without those paths. Never force-add
   ignored WF artifacts or remove local archive copies.
@@ -69,7 +69,7 @@ of the checked result to the recorded target. Existing PR consent is unchanged.
 - Create the PR using the repository's connected GitHub tool when available.
   The body should state the user-visible change and cite only verification
   results present in the exact task reports or confirmed by GitHub checks.
-- For a newly created PR, record `.gwf/pr-branches/<PR-number>.md` only when
+- For a newly created PR, record `.wf/pr-branches/<PR-number>.md` only when
   this invocation established before creation that the source branch did not
   exist locally or remotely and confirmed that it created both refs for this PR.
   If remote creation was not atomic or its outcome cannot establish creation,
