@@ -99,8 +99,8 @@ verdict and cleanup outcomes. Logic prototypes use project tooling without a rou
 
 Before implementing a UI change, WF shows a concrete mockup and waits for your
 explicit approval of that version. It records the mockup and approved scope in
-the task's `TASKS.md` so resumed work can use the same decision. An approved UI
-prototype can serve as the mockup.
+the task's `TASKS.md` so resumed work can use the same decision. A live prototype
+can serve as the mockup. WF creates UI screenshots only on explicit request.
 
 ## Task tracker
 

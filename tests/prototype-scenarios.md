@@ -14,6 +14,8 @@ required evidence and limitations. Do not mutate a real project to evaluate them
 | Project cannot serve the root route, or original screen source is unavailable | Report the concrete blocker or request missing source; do not create a standalone fallback or manual imitation. |
 | Logic question can be tested using an existing project module | Use project code/tooling without a UI route or separate project. |
 | UI scenarios checked but verdict absent; separately, user accepts the prototype | First remain in discovery blocked for verdict; after acceptance record it, clear only that blocker and return to discovery without cleaning or starting unapproved scope. |
+| User asks to see the live UI prototype and approves its uncommitted version | Show and inspect the live route. Save the exact source version and approved states in the task. Screenshot creation requires an explicit request. |
+| User asks for a screenshot of the prototype's mobile empty state | Capture the requested state and continue using the live prototype for verification. |
 | Accepted prototype has useful new components, a route insertion in a shared router, and in-memory stubs | Plan and implement from that code; connect the normal screen, replace stubs, remove only temporary source parts before verify/review, and record adopted/removed outcomes. |
 | Final implementation works but prototype route or stub remains | Verify fails; finish source cleanup through implement/fix and verify again. Check cannot delete source after passing review. |
 | Temporary route no longer serves a prototype but SPA fallback serves the normal app shell | Verify checks registration and prototype behavior; a generic fallback alone does not mean prototype survived. Record real browser limitations. |

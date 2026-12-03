@@ -31,8 +31,11 @@ separate from local-row receipts; no fake post-closeout backlog hash is needed.
   For UI changes, `UI approval` records the exact mockup shown (a retained
   task-relative artifact or a stable versioned reference), the approved screens,
   states and changes, and the user's explicit decision with date or message
-  reference. Preserve the approved variant through resume and archive. Keep
-  retained mockups out of temporary cleanup inventories and product commits.
+  reference. For live previews, record the route and a reproducible reference
+  to the exact source version, such as a commit or a retained task-local source
+  patch with its base revision. Preserve the approved variant through resume
+  and archive. Keep retained mockups out of temporary cleanup inventories and
+  product commits.
 - `STATUS.md`: schema, mode, phase, next action, blockers, and retry count.
   A new tracked run records `Implementation started: no`. After implementation
   gates pass and before the first source edit or dispatch, set

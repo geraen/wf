@@ -123,8 +123,11 @@ concrete mockup of the proposed result, with affected screens and states. Use a
 visual preview for visual changes and show the affected flow or states for
 interaction and accessibility changes. A preview may live in task artifacts or
 in an isolated project preview allowed by project rules. Keep the normal product
-UI untouched while preparing it. An in-project discovery prototype may serve as
-the mockup under its existing human-verdict procedure.
+UI untouched while preparing it. A live prototype that shows the affected
+screens and states is sufficient as the mockup. An in-project discovery
+prototype follows its existing human-verdict procedure. Capture or generate UI
+screenshots only when the user explicitly requests them. Inspect live previews
+directly for verification and record the checked scenarios in the task.
 
 Wait for the user's explicit approval of the specific mockup. If the UI effect
 is outside the agreed scope, identify the affected paths and visible effect and

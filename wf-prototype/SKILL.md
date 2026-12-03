@@ -23,8 +23,9 @@ choose `logic` or `UI`, and give the smallest runnable scenarios and the project
 run command. Build in the bound task workspace using project code and tooling;
 do not create a separate application, build setup, or hand-recreated design.
 Local task-scoped source edits are permitted. Use no new dependency, production
-environment change, real persistence, dedicated test suite, binary, or generated
-large file. Logic prototypes use project modules and tooling without a UI route.
+environment change, real persistence, or dedicated test suite. Keep binaries
+and large generated files out of prototype source. Logic prototypes use project
+modules and tooling without a UI route.
 
 ## UI prototypes
 
@@ -72,6 +73,8 @@ Open the exact prototype route through the running project. Check the changed
 blocks and their effect on the surrounding interface. Compare with the original
 at matching states, data and viewport sizes when preservation of behavior is
 uncertain; this does not permit manually reconstructing the interface.
+Use the live route for presentation and verification. Follow
+`../_shared/consent-policy.md#ui-approval` for user-requested screenshots.
 
 If responsive or fluid layout exists, run the affected scenario in a browser
 at representative narrow and wide viewport sizes drawn from the project.
@@ -119,6 +122,6 @@ action to `$wf discovery <slug>`.
 
 When the user explicitly approves a UI prototype as the intended product
 result, also record its approved mockup and scope in `TASKS.md` under
-`../_shared/consent-policy.md#ui-approval`. Keep a durable representation of
-the approved result after the prototype route is removed. A verdict on
+`../_shared/consent-policy.md#ui-approval`. Keep the approved source version
+recoverable after the prototype route is removed. A verdict on
 feasibility alone still routes back to discovery and leaves UI approval pending.
