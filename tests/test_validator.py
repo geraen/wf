@@ -61,12 +61,12 @@ class ValidatorTests(unittest.TestCase):
     def test_missing_anchor_empty_owner_and_bad_link_fail(self):
         path = self.root / "_shared/phase-lifecycle.md"
         original = path.read_text()
-        path.write_text(original.replace("consent-policy.md#incidental-ui-changes", "consent-policy.md#missing"))
+        path.write_text(original.replace("consent-policy.md#ui-approval", "consent-policy.md#missing"))
         self.assertTrue(validator.validate(self.root))
         path.write_text(original)
         policy = self.root / "_shared/consent-policy.md"
-        policy.write_text(policy.read_text().split("## Incidental UI changes")[0] +
-                          "## Incidental UI changes\n\nplaceholder\n")
+        policy.write_text(policy.read_text().split("## UI approval")[0] +
+                          "## UI approval\n\nplaceholder\n")
         self.assertTrue(validator.validate(self.root))
 
     def test_missing_event_invalid_mode_and_unknown_action_fail(self):

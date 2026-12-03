@@ -150,6 +150,12 @@ closeout. An old report without this section needs `$wf verify <slug>` again;
 do not synthesize a passing report in check. Check freshness and completeness here;
 do not repeat the semantic documentation review owned by verify.
 
+For a candidate with UI effects, require current `VERIFY.md` conformance evidence
+against the approved mockup and scope in `TASKS.md` under
+`../_shared/consent-policy.md#ui-approval`. Missing approval or evidence blocks
+readiness. Resolve missing consent before verification; repeat verification if
+the recorded approval or checked candidate has changed.
+
 For tasks with a prototype, require current VERIFY.md evidence of conformance
 to accepted scenarios and completed source cleanup. Missing evidence or pending
 temporary source parts block readiness and return to implement/fix then verify;

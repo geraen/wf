@@ -116,3 +116,9 @@ Record the artifact path in `DISCOVERY.md`. Keep `Phase: discovery`, set the
 blocker to the required human verdict, and stop. When the user supplies the
 verdict, record it in `PROTOTYPE.md`, clear that blocker, and set the next
 action to `$wf discovery <slug>`.
+
+When the user explicitly approves a UI prototype as the intended product
+result, also record its approved mockup and scope in `TASKS.md` under
+`../_shared/consent-policy.md#ui-approval`. Keep a durable representation of
+the approved result after the prototype route is removed. A verdict on
+feasibility alone still routes back to discovery and leaves UI approval pending.

@@ -30,9 +30,9 @@ flowchart TD
     Progress -->|Existing| Resume["Resume the recorded phase"]
     Progress -->|New| Mode{"Which mode fits the task?"}
     Mode -->|Light| Current["Reserve the target checkout when eligible"]
-    Current --> Implement["Implement"]
+    Current --> UI{"UI change pending approval?"}
     Mode -->|Light with isolation required| LightIsolated["Bind an isolated worktree"]
-    LightIsolated --> Implement
+    LightIsolated --> UI
     Mode -->|Full| Workspace["Bind an isolated worktree"]
     Workspace --> Choice{"Known unresolved material trade-off?"}
     Choice -->|Yes| Discuss["Discuss and wait for a decision"]
@@ -45,7 +45,10 @@ flowchart TD
     Prototype --> Discover
     Wayfinder --> Discover
     Question -->|Scope and decisions settled| Plan["Plan independently verifiable slices"]
-    Plan --> Implement
+    Plan --> UI
+    UI -->|Yes| Mockup["Show the mockup and wait for explicit approval"]
+    Mockup -->|Approval recorded in TASKS.md| Implement["Implement"]
+    UI -->|No| Implement
 ```
 
 WF checks Git before reading task state. It then resolves the tracker and checks
@@ -75,6 +78,7 @@ stop at a particular phase keeps that boundary.
 
 [Phase lifecycle](../_shared/phase-lifecycle.md#execution-intent-and-continuation) ·
 [Mode and discovery rules](../_shared/workflow-contract.md#discovery-routing) ·
+[UI approval](../_shared/consent-policy.md#ui-approval) ·
 [Tracker selection and dependencies](../_shared/tracker-adapter-contract.md)
 
 ## 2. Where a task lives

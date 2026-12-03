@@ -109,15 +109,40 @@ also stops the affected operation with a precise explanation. Never claim
 elapsed time. This protocol neither expands task authorization nor bypasses
 Tier C, ownership, recovery or security rules.
 
-## Incidental UI changes
+## UI approval
 
 Treat changes to visible or interactive product behavior as UI changes, including
-screens, styles, components, on-screen text, client behavior, and accessibility.
-If the task or an accepted criterion directly includes UI work, proceed within
-that stated scope without this additional consent gate. Otherwise, stop before
-changing UI, identify the affected paths and expected user-visible effect, and
-ask the user for explicit approval. Continue only within the approved scope.
-This rule does not change the `$wf prototype` human-verdict flow.
+screens, layout, on-screen text, interaction and accessibility. Assess the effect
+on the shipped interface, including changes from shared components, data or APIs.
+Read the project and path-specific instructions for the affected UI and follow
+their preview requirements. General implementation consent or an accepted UI
+criterion authorizes preparing the preview, within the agreed task scope.
+
+Before changing the product UI or dispatching its implementation, show the user a
+concrete mockup of the proposed result, with affected screens and states. Use a
+visual preview for visual changes and show the affected flow or states for
+interaction and accessibility changes. A preview may live in task artifacts or
+in an isolated project preview allowed by project rules. Keep the normal product
+UI untouched while preparing it. An in-project discovery prototype may serve as
+the mockup under its existing human-verdict procedure.
+
+Wait for the user's explicit approval of the specific mockup. If the UI effect
+is outside the agreed scope, identify the affected paths and visible effect and
+also obtain explicit approval of that scope. One explicit response may cover both.
+When approval is missing, record the shown version, blocker and action to resume
+in `STATUS.md`, keep the current phase, and use the `consent-required` transition.
+A worker returns the blocker to the coordinator before editing. A plan approval,
+silence, or approval of a different version leaves the blocker open.
+
+Once the user approves, the coordinator records `UI approval` in `TASKS.md`,
+clears that blocker, and resumes the saved action once its other gates pass.
+Reuse approval on resume and in handoffs when the approved version is recoverable.
+Approval covers the recorded screens, states and user-visible behavior. If
+proposed work changes that result or adds UI scope, show the revised mockup and
+obtain explicit approval for the change before editing. Existing approval
+covers implementation details that preserve the approved result. Verification
+compares the final UI with the record, and readiness requires current evidence
+for any UI change in the candidate.
 
 ## Non-consent phrases
 

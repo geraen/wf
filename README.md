@@ -97,6 +97,11 @@ and stubs are removed before final verify/review. Check later cleans only
 registered artifact scratch files and archives the brief `PROTOTYPE.md` with the
 verdict and cleanup outcomes. Logic prototypes use project tooling without a route.
 
+Before implementing a UI change, WF shows a concrete mockup and waits for your
+explicit approval of that version. It records the mockup and approved scope in
+the task's `TASKS.md` so resumed work can use the same decision. An approved UI
+prototype can serve as the mockup.
+
 ## Task tracker
 
 GitHub projects use their own repository Issues; other projects retain the

@@ -21,6 +21,9 @@ the accepted code and decisions; include replacing stubs, connecting the normal
 screen for UI prototypes and removing temporary source parts before final
 verify/review as acceptance criteria. Follow `../wf-prototype/SKILL.md#handoff-and-cleanup-ownership`.
 
+Preserve recorded `UI approval` evidence in `TASKS.md` and carry its scope into
+the affected implementation slices when replacing the discovery placeholder.
+
 Create OpenAPI, architecture, code-map, or expanded plan artifacts only if the
 task changes that contract. Do not create a document merely because a template
 exists.

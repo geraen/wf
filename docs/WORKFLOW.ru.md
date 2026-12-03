@@ -31,9 +31,9 @@ flowchart TD
     Progress -->|Продолжение| Resume["Возобновить записанную фазу"]
     Progress -->|Новая| Mode{"Какой режим подходит задаче?"}
     Mode -->|Light| Current["Зарезервировать целевое дерево при подходящих условиях"]
-    Current --> Implement["Реализовать"]
+    Current --> UI{"Изменение UI ждёт согласования?"}
     Mode -->|Light с обязательной изоляцией| LightIsolated["Привязать отдельное рабочее дерево"]
-    LightIsolated --> Implement
+    LightIsolated --> UI
     Mode -->|Full| Workspace["Привязать отдельное рабочее дерево"]
     Workspace --> Choice{"Уже известен нерешённый существенный выбор?"}
     Choice -->|Да| Discuss["Обсудить варианты и дождаться решения"]
@@ -46,7 +46,10 @@ flowchart TD
     Prototype --> Discover
     Wayfinder --> Discover
     Question -->|Объём и решения согласованы| Plan["Запланировать части, которые можно проверить отдельно"]
-    Plan --> Implement
+    Plan --> UI
+    UI -->|Да| Mockup["Показать макет и дождаться явного одобрения"]
+    Mockup -->|Одобрение записано в TASKS.md| Implement["Реализовать"]
+    UI -->|Нет| Implement
 ```
 
 WF проверяет Git до чтения состояния задачи. Затем он определяет трекер и
@@ -78,6 +81,7 @@ WF проверяет Git до чтения состояния задачи. З�
 
 [Жизненный цикл](../_shared/phase-lifecycle.md#execution-intent-and-continuation) ·
 [Выбор режима и правила discovery](../_shared/workflow-contract.md#discovery-routing) ·
+[Согласование UI](../_shared/consent-policy.md#ui-approval) ·
 [Выбор трекера и зависимости](../_shared/tracker-adapter-contract.md)
 
 ## 2. Где живёт задача

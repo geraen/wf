@@ -82,9 +82,13 @@ conflicting proof blocks; it is not permission to start a replacement task.
 Apply the [task pause gate](#task-pause) before a tracked task's phase actions.
 
 Load the selected phase and its applicable references only. Nested operations
-reuse already-read unchanged policies. Record evidence, next action, blockers
-and the existing retry count in STATUS.md; reread STATUS.md/TASKS.md after each
-phase or vertical task. Do not recreate accepted project context or decisions.
+reuse already-read unchanged policies. Before any phase changes product behavior
+or dispatches work that could change it, apply `consent-policy.md#ui-approval`
+to the expected user-visible result. This includes direct phases, corrections,
+and changes discovered after dispatch or on resume. Record evidence, next action,
+blockers and the existing retry count in STATUS.md; reread STATUS.md/TASKS.md
+after each phase or vertical task. Do not recreate accepted project context or
+decisions.
 
 ## Task pause
 
@@ -230,7 +234,7 @@ or consolidated rules, not files to migrate in user projects.
 | tracker | local-only backlog | tracker-adapter-contract.md#backend-selection |
 | consent | repeated phase gates | consent-policy.md#tier-c-explicit-confirmation-required |
 | runtime-access | implicit guard write access | consent-policy.md#runtime-access |
-| ui-consent | implement,run | consent-policy.md#incidental-ui-changes |
+| ui-consent | implement,run | consent-policy.md#ui-approval |
 | publication | submit,shared summaries | git-policy.md#submit |
 | isolation | implement,run summaries | parallel-policy.md#parallel-work-policy |
 | capacity | phase preambles | agent-budget.md#bounded-agent-capacity |

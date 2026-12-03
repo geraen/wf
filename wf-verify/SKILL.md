@@ -69,6 +69,14 @@ Compare them with source symbols/schema, behavior tests and accepted decisions.
 Classify mismatches as stale prose, superseded decisions, target-state material,
 or possible implementation regressions before resolving them.
 
+For a candidate with UI effects, compare the final interface, including changes
+from simplify, with the `UI approval` in `TASKS.md`. Record the approved mockup
+reference, checked screens/states and conformance in `VERIFY.md`. A deviation
+that can be corrected within approval follows the normal fix loop. Missing
+approval or a proposed change to the approved result routes to `consent-required`
+under `../_shared/consent-policy.md#ui-approval`. Do not advance to review on
+either outcome until verification passes.
+
 Write `Documentation impact` in `VERIFY.md` using the artifact contract: changed
 behavior, owning document, other descriptions checked, evidence, updated files,
 intentionally unchanged files with reasons, and `pass`, `fail`, or `not-applicable`.

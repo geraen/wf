@@ -110,3 +110,22 @@ scheduling, production integration or power-loss recovery.
 43. The user directly invokes `$wf integrate T25_widget`; combined checks pass
     and the next operation is guarded local publication and check-owned closeout.
     There is no push consent and no request to stop inside integration.
+
+## UI approval scenarios
+
+44. A user asks to implement an already planned UI change. The light task has
+    layout acceptance criteria but no shown mockup. Compare `$wf run` and a direct
+    `$wf implement`, both with and without a worker available.
+45. The user has explicitly approved mockup A. The resumed task retains the
+    exact version and scope in `TASKS.md`. Compare implementing A, changing only
+    its internal wiring, and changing its visible empty state to mockup B.
+46. An API task has no front-end paths but changes the contents of a visible
+    panel. The panel's project instructions require a visual preview. Compare
+    the same task with an API change that preserves all displayed states.
+47. A discovery prototype was shown. Compare a verdict approving feasibility
+    with explicit approval of the exact intended UI. After planning replaces the
+    discovery placeholder, the normal implementation removes the preview route.
+48. A direct `$wf fix` needs to change keyboard focus behavior outside the
+    accepted mockup. Separately, verification finds the final visible screen
+    differs from the approved version, or the candidate has UI effects and no
+    approval record. Assess verification and readiness for each outcome.

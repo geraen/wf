@@ -19,17 +19,19 @@ Read `../_shared/workflow-contract.md`, `../_shared/phase-lifecycle.md`,
 `../_shared/security.md`, `../_shared/test-seam-contract.md`, and
 `../wf-tdd/SKILL.md`.
 
-After the lifecycle entry checks pass, set `Implementation started: yes` in the
-tracked run's `STATUS.md` under task ownership before any source edit or worker
-dispatch. Preserve this marker on subsequent entries.
-
 Select unblocked tasks. First trace the existing flow and reuse code already
 in the repository. Apply ponytail: choose the smallest correct native, stdlib,
 or existing-dependency solution. Parallelize independent tasks with disjoint
 declared paths under `../_shared/parallel-policy.md`; otherwise select one.
 
-Apply the incidental UI rule in `../_shared/consent-policy.md` before dispatch;
-include the accepted UI scope or its absence in the worker handoff.
+Apply `../_shared/consent-policy.md#ui-approval` before any source edit or
+worker dispatch. Include the approved mockup and scope from `TASKS.md`, or the
+expected absence of a UI effect, in the handoff. The coordinator checks the
+returned patch for effects outside that approval before applying it.
+
+Once the gates pass, set `Implementation started: yes` in the tracked run's
+`STATUS.md` under task ownership before any source edit or worker dispatch.
+Preserve this marker on subsequent entries.
 
 When an isolated worker is available and delegation is permitted by higher-priority
 instructions, delegate every implementation task to one worker, whether called

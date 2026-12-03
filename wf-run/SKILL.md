@@ -59,7 +59,8 @@ publication authorization may continue to submit; run itself grants no push.
 1. Read the current `STATUS.md` and `TASKS.md`, select one safe next action,
    and run the mapped phase skill before acting.
 2. After each phase/task, record evidence and reread STATUS.md/TASKS.md. Apply
-   the lifecycle consent owner before any newly discovered UI scope change.
+   `../_shared/consent-policy.md#ui-approval` before starting or resuming UI
+   implementation, including newly discovered UI effects.
 3. Select the proved event from the Transitions table in the lifecycle contract.
    Run its next phase immediately unless it says stop. Full discovery completes
    through `$wf plan <slug>`, then `$wf implement <slug>`; light uses its existing
