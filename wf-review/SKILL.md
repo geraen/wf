@@ -265,6 +265,10 @@ classification, severity, evidence/location,
 confidence, and its stable ID. A `pass` or `pass_with_accepted_risk` report must be self-contained and must
 not depend on temporary files that closeout will remove: include the checked
 scope/hashes, findings, resolutions and axis evidence in the report itself.
+For new reports, run the [shadow JSON check](../_shared/review-shadow.md) at
+finalization. Record its diagnostic and elapsed time in `REVIEW.md`. Continue
+with the independently determined verdict and next action if the diagnostic
+reports an inconsistency or is unavailable.
 A review pass retains snapshots until successful check. After writing and
 validating `REVIEW.md`, preserve the registered files and their manifest for
 continuation and readiness checks. Cleanup belongs only to `$wf check` after

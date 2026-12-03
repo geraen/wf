@@ -33,7 +33,7 @@ def control_path(value):
     return path
 
 
-def read_json(value):
+def read_json(value, *, fence=None):
     path = control_path(value)
     require(path.is_file(), "missing regular JSON input")
     def unique(pairs):
@@ -43,9 +43,10 @@ def read_json(value):
             result[key] = item
         return result
     content = path.read_text(encoding="utf-8")
-    if not content.lstrip().startswith("{"):
-        blocks = re.findall(r"^```wf-evidence\n(.*?)\n```\s*$", content, re.M | re.S)
-        require(len(blocks) == 1, "expected one wf-evidence JSON block")
+    if fence is not None or not content.lstrip().startswith("{"):
+        name = fence or "wf-evidence"
+        blocks = re.findall(r"^```" + re.escape(name) + r"\n(.*?)\n```\s*$", content, re.M | re.S)
+        require(len(blocks) == 1, f"expected one {name} JSON block")
         content = blocks[0]
     return json.loads(content, object_pairs_hook=unique)
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record read-only shadow JSON diagnostics for new `REVIEW.md` reports against
+  the frozen evidence and run ledger. Review and closeout decisions remain independent.
 - Moved project workflow data to `.wf/` and removed the previous command alias.
 
 ## 2026-11-17 — GitHub Issues tracker
