@@ -5,6 +5,7 @@ import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,8 @@ import urllib.request
 import wf_workspace as workspace
 
 Blocked = workspace.Blocked
+TRACKER_ERRORS = (Blocked, OSError, ValueError, TypeError, KeyError, RecursionError,
+                  HTTPException, subprocess.SubprocessError)
 MARKER = '<!-- wf-github-overview: 1 -->'
 META = re.compile(r'^```wf-task\n(.*?)\n```\s*$', re.M | re.S)
 REPO = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
@@ -515,23 +518,74 @@ class Tracker:
             self.labels(number,add=[AWAITING_PUSH],remove=[IN_PROGRESS, PAUSED])
             return self.fresh(number,expected)
 
-    def complete(self,number,expected):
+    @contextmanager
+    def publication_proof(self, target):
+        workspace.git(self.project,'check-ref-format','refs/heads/'+target)
+        with tempfile.TemporaryDirectory(prefix='wf-publication-') as folder:
+            # Environment selectors must not redirect the isolated verification repository.
+            env={name:value for name,value in os.environ.items() if not name.startswith('GIT_')}
+            env['GIT_TERMINAL_PROMPT']='0'
+            subprocess.run(['git','init','--bare',folder],check=True,capture_output=True,env=env)
+            def tempgit(*args):return subprocess.run(['git','-C',folder,*args],capture_output=True,text=True,env=env)
+            remote='https://github.com/'+self.repository+'.git'
+            fetched=tempgit('fetch','--no-tags',remote,'refs/heads/'+target+':refs/heads/verified-target')
+            require(fetched.returncode==0,'cannot verify remote target; issue remains open')
+            def verify(commit):
+                proof = tempgit('merge-base', '--is-ancestor', commit, 'refs/heads/verified-target')
+                require(proof.returncode == 0, 'result commit is not in the remote target')
+            yield verify
+
+    def complete(self, number, expected):
+        require(expected, 'expected fingerprint required')
+        return self._complete(number, expected)
+
+    def reconcile(self, target, number=None, expected=None):
+        require((number is None) == (expected is None), 'supply both issue number and expected fingerprint')
+        require(self.backend == 'github', 'publication requires GitHub Issues')
+        pending = {v['number'] for v in self.all_issues()
+                   if {'wf', AWAITING_PUSH} <= label_names(v)}
+        result = {'target': target, 'completed': [], 'blocked': {}, 'skipped': []}
+        if number is not None and number not in pending:
+            try:
+                selected = self.get(number)
+                require(selected['state'] == 'closed' and selected.get('state_reason') == 'completed',
+                        'selected issue is not awaiting publication or completed')
+            except TRACKER_ERRORS as error:
+                result['blocked'][number] = str(error)
+        with self.publication_proof(target) as verify:
+            for candidate in sorted(pending):
+                try:
+                    issue = self._complete(candidate, expected if candidate == number else None, target, verify)
+                    result['skipped' if issue is None else 'completed'].append(candidate)
+                except TRACKER_ERRORS as error:
+                    result['blocked'][candidate] = str(error)
+        try:
+            result['overview'] = self.refresh()
+        except TRACKER_ERRORS as error:
+            result['overview_error'] = str(error)
+        return result
+
+    def _complete(self,number,expected,target=None,verify=None):
         with self.guard():
             self.ready()
             self.owned(number)
             issue=self.get(number)
             if issue['state']=='closed':
                 require(issue.get('state_reason')=='completed','issue was closed without completion')
-            else:require(issue['fingerprint']==expected,'task changed; reread and verify')
+            elif expected is not None:
+                require(issue['fingerprint']==expected,'task changed; reread and verify')
+            if target is not None:
+                require('wf' in label_names(issue) and AWAITING_PUSH in label_names(issue),
+                        'issue is no longer awaiting publication')
             records=[]
             for comment in self.comments(number):
                 for raw in re.findall(r'```wf-result\n(.*?)\n```',comment.get('body',''),re.S):
                     record=json.loads(raw)
+                    require(isinstance(record,dict),'invalid publication record')
                     if record.get('repository')==self.repository and record.get('number')==number:
                         records.append(record)
             require(bool(records),'no verified local integration record')
             record=records[-1]
-            require(record['fingerprint']==expected and record.get('generation')==issue['generation'],'requirements or reopen generation changed after local integration')
             pending=workspace.safe_path(self.operations/('result-'+digest(record)+'.json'))
             require(pending.exists() and json.loads(pending.read_text())==record,'missing local publication provenance')
             if record.get('task') is not None:
@@ -539,23 +593,26 @@ class Tracker:
                 require(state_path.exists(),'registered publication provenance missing')
                 registered=json.loads(state_path.read_text()).get('tasks',{}).get(record['task'],{})
                 require(registered.get('tracker')=={'backend':'github','repository':self.repository,'number':number} and registered.get('lifecycle')=='closed' and registered.get('result_commit')==record['commit'] and registered.get('target')==record['target'],'registered publication run no longer matches')
+            if target is not None:
+                if record['target'] != target:
+                    require(expected is None, 'selected result has a different target')
+                    return None
+                require(record.get('task'), 'missing exact registered task run')
+                if expected is None:
+                    expected = record['fingerprint']
+            require(record['fingerprint']==expected and record.get('generation')==issue['generation'],'requirements or reopen generation changed after local integration')
             # Compare requirements independent of closed/open lifecycle state on retry.
             original=dict(issue,state='open',state_reason=record.get('state_reason'))
             require(normalized(original,generation=issue['generation'])['fingerprint']==record['fingerprint'],'requirements changed after integration')
-            workspace.git(self.project,'check-ref-format','refs/heads/'+record['target'])
-            with tempfile.TemporaryDirectory(prefix='wf-publication-') as folder:
-                # Environment selectors must not redirect the isolated verification repository.
-                env={name:value for name,value in os.environ.items() if not name.startswith('GIT_')}
-                env['GIT_TERMINAL_PROMPT']='0'
-                subprocess.run(['git','init','--bare',folder],check=True,capture_output=True,env=env)
-                def tempgit(*args):return subprocess.run(['git','-C',folder,*args],capture_output=True,text=True,env=env)
-                remote='https://github.com/'+self.repository+'.git'
-                fetched=tempgit('fetch','--no-tags',remote,'refs/heads/'+record['target']+':refs/heads/verified-target')
-                require(fetched.returncode==0,'cannot verify remote target; issue remains open')
-                proof=tempgit('merge-base','--is-ancestor',record['commit'],'refs/heads/verified-target')
-                require(proof.returncode==0,'result commit is not in the remote target')
+            if verify is None:
+                with self.publication_proof(record['target']) as check:
+                    check(record['commit'])
+            else:
+                verify(record['commit'])
             current=self.get(number)
             require(current['title']==issue['title'] and current['body']==issue['body'] and current['state']==issue['state'] and current.get('state_reason')==issue.get('state_reason') and current['generation']==issue['generation'],'task changed during remote verification')
+            if target is not None:
+                require({'wf', AWAITING_PUSH} <= label_names(current), 'publication labels changed during verification')
             if issue['state']!='closed':self.request('PATCH',f'/issues/{number}',{'state':'closed','state_reason':'completed'})
             self.labels(number,remove=[IN_PROGRESS, PAUSED, AWAITING_PUSH])
             after=self.get(number)
@@ -749,6 +806,10 @@ def parser():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--project',required=True);p.add_argument('--repository')
     commands=p.add_subparsers(dest='command',required=True)
+    batch = commands.add_parser('reconcile')
+    batch.add_argument('--target', required=True)
+    batch.add_argument('--number', type=int)
+    batch.add_argument('--expected')
     for name in ('detect','list','refresh','migrate'):commands.add_parser(name)
     for name in ('get','create','adopt','update','start','pause','prepare-stage','awaiting-push','complete'):
         c=commands.add_parser(name)
@@ -778,9 +839,12 @@ def main():
         elif args.command=='pause':result=t.pause(args.number,args.expected,args.task)
         elif args.command=='prepare-stage':result=t.prepare_stage(args.number,args.expected,args.task,args.stage)
         elif args.command=='awaiting-push':result=t.awaiting_push(args.number,args.expected,args.commit,args.target,args.task)
+        elif args.command=='reconcile':result=t.reconcile(args.target,args.number,args.expected)
         else:result=t.complete(args.number,args.expected)
         print(json.dumps(result,ensure_ascii=False,indent=2))
-    except (Blocked,OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError) as error:
+        if args.command == 'reconcile' and (result['blocked'] or 'overview_error' in result):
+            return 2
+    except TRACKER_ERRORS as error:
         print('WF tracker blocked: '+str(error),file=sys.stderr);return 2
     return 0
 

@@ -27,7 +27,7 @@ remain required for both backends.
 
 Use `../scripts/wf_tracker.py --project ROOT COMMAND`; see its `--help` for
 arguments. `detect`, `list`, and `get` are read-only; `refresh` writes only the
-hub overview. `create`, `adopt`, `update`, `start`, `pause`, `awaiting-push`, `complete`, and
+hub overview. `create`, `adopt`, `update`, `start`, `pause`, `awaiting-push`, `complete`, `reconcile`, and
 `migrate` are authorized task operations, not permission to push code.
 The local backend retains the existing guarded Markdown writer and row format.
 Its list/get interface reads the same task source. `prepare-stage` validates and
@@ -145,14 +145,24 @@ record as before, then publishes only authorized outgoing commits to the recorde
 target in the bound repository. A successful earlier/manual push may be reused
 once proved; it is not an excuse to skip task evidence or include unrelated code.
 
-After remote target ancestry proves the checked result commit is published,
-use `complete --number N --expected SHA`. Require the matching immutable result
-record and unchanged task requirements; close with reason `completed` and commit
-link, then refresh the view. A failed push never closes the Issue. A push followed
-by a failed close remains recoverable: rerun submit for the exact task, verify
-remote ancestry and finish closure without another commit. Read-only status
-reports the pending work; it does not close Issues. Reopening needs fresh scope
-and verification, never reuse of a previous delivery record as current evidence.
+After a successful push or proof of prior publication, run
+`reconcile --target BRANCH` with `--number N --expected FINGERPRINT` for
+an issue-bound submit. Even when N is already completed, process every
+`wf` Issue marked `wf:awaiting-push` in the bound repository. Fetch the named
+remote branch once into an isolated repository. For each matching target use
+the same checks as `complete --number N --expected FINGERPRINT`, requiring
+an exact closed registered run for automatic closure, its local receipt,
+unchanged requirements and reopen generation, and ancestry of its result in
+that fetched branch. Preserve other targets. Never infer a run from a number.
+Close verified Issues as `completed` and clear workflow labels. Retry partial
+label cleanup on completed Issues still marked awaiting publication.
+
+Return completed, skipped and blocked numbers with individual failure reasons.
+Refresh the generated overview after the batch, including on partial success.
+Exit 2 for blocked Issues or a separate `overview_error`. Preserve successful
+closures and retry without another commit or push. A failed push never triggers
+closure. Read-only status never closes Issues. Reopening requires fresh scope
+and verification.
 No PR auto-closing keywords are added to bypass this completion boundary.
 
 ## Migration

@@ -126,9 +126,10 @@ It waits for active local tasks to finish. An existing GitHub backlog is never
 silently dropped or imported again from its generated view.
 
 After local integration the Issue stays open with `wf:awaiting-push`. `submit`
-validates the exact task evidence and remote target ancestry before closing it.
-A failed push cannot close an Issue, and a failed closure can be resumed without
-another commit. This does not grant automatic push for other projects.
+validates the selected task evidence. After a successful push or proof of prior
+publication it checks every awaiting result for that target, closes each verified
+Issue and refreshes the overview. It reports failures individually. Retry without
+another push, even if the selected Issue already closed. This does not grant automatic push for other projects.
 See the [tracker contract](_shared/tracker-adapter-contract.md) for ownership,
 recovery, and identity.
 The helper uses Python's standard library and existing GitHub authorization

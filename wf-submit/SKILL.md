@@ -18,12 +18,14 @@ For an issue-bound run, resolve the exact locally closed integration record and
 archived reports instead of requiring a Done overview row. Validate issue
 identity, requirements fingerprint, candidate/verification/review and target
 ancestry before publication; preserve existing outgoing-commit consent rules.
-After push, or when a prior push is proved and no outgoing commits remain,
-invoke tracker `complete` for the recorded result and refresh the overview.
-A no-outgoing-commits result must not skip this pending closure step. If Issue
-closure fails after push, retain the proved publication, report it separately
-and resume closure without another code commit. Never close against only the
-repository default branch or use issue-closing commit keywords as a shortcut.
+After a successful push or proof of earlier publication, including a retry
+with no outgoing commits or an already completed selected Issue, run
+`wf_tracker.py --project <hub> reconcile --target <published-branch> --number N --expected <integration-fingerprint>`.
+For a standalone submission in a GitHub tracker project omit both issue arguments.
+Use this step on both registered and legacy submission paths. Never run it after
+a failed push. Report each blocked Issue and any overview error separately
+from the proved publication. Retry reconciliation without another commit or push.
+Never use the default branch as a substitute or add issue-closing keywords.
 The Done-row and local backlog lifecycle rules below apply only to local or
 historic legacy task records; they do not prohibit completing a GitHub Issue.
 
@@ -44,9 +46,9 @@ target to its same-named configured remote branch using the push rules below.
 Before push list every outgoing commit; require task/WF provenance or explicit
 user authorization of unrelated commits. Explicit submit authorizes normal push
 of the proven task integration, not unknown intervening user work. No remote or
-ambiguous remote retains the local result and reports the blocker. No outgoing
-commits is a read-only no-op only for local tasks; GitHub tasks still reconcile
-their pending Issue closure after verifying the published result. Never publish the private task branch. Recheck
+ambiguous remote retains the local result and reports the blocker. With no outgoing
+commits, local trackers need no writes. GitHub trackers still reconcile the
+published target after proof. Never publish the private task branch. Recheck
 local/remote tips before push; a changed tip stops without force or retry.
 Return after this registered path; the isolated-index commit procedure below is
 for legacy tasks only.
@@ -117,8 +119,8 @@ commit, report the exact state and do not push; never reset or stash the whole
 index. Verify that the created commit contains exactly the intended candidate
 and that unrelated index entries remain unchanged before any push. Respect
 repository `.gitignore` rules; previously tracked archive cleanup is separate.
-`$wf submit` does not change the local backlog or archive lifecycle. Its GitHub
-branch may complete the corresponding Issue after verified publication.
+`$wf submit` does not change the local backlog or archive lifecycle. Apply GitHub
+publication completion above after verified publication.
 
 When the user explicitly invokes `$wf submit`, create the commit and then push
 the current local branch to the remote branch with the same name, regardless

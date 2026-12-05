@@ -161,6 +161,109 @@ class TrackerTests(unittest.TestCase):
         executable.chmod(0o755)
         return {'PATH':str(directory)+os.pathsep+os.environ['PATH']}
 
+    def publication_batch(self):
+        # Local equivalents of RelizoR develop, submitted for #74 at the tip.
+        self.git('checkout', '-b', 'develop')
+        remote = self.root.parent / 'remote.git'
+        self.git('clone', '--bare', str(self.root), str(remote))
+        control = self.root / '.git/wf'
+        control.mkdir()
+        (control / 'guard').touch()
+        tasks = {}
+        for number, sha in [(73, 'f2bf0f4'), (75, '7e8bab2'), (74, '0c47801')]:
+            self.create(sha)
+            self.api.issues[-1]['number'] = number
+            self.git('commit', '--allow-empty', '-m', sha)
+            commit = self.git('rev-parse', 'HEAD')
+            key = f'T{number}_delivery'
+            tasks[key] = dict(tracker=dict(backend='github', repository='owner/repo', number=number),
+                              lifecycle='closed', result_commit=commit, target='develop')
+            (control / 'state.json').write_text(json.dumps(dict(hub=str(self.root), tasks=tasks, owners={})))
+            self.t.awaiting_push(number, self.t.get(number)['fingerprint'], commit, 'develop', task=key)
+        self.git('push', str(remote), 'develop')
+        self.api.mutations.clear()
+        self.transport = self.remote_transport(remote)
+        self.expected = self.t.get(74)['fingerprint']
+
+    def reconcile_cli(self, status=0, target='develop'):
+        import io
+        argv = ['wf_tracker.py', '--project', str(self.root), 'reconcile', '--target', target,
+                '--number', '74', '--expected', self.expected]
+        with patch.dict(os.environ, self.transport), patch.object(tracker, 'GitHubAPI', return_value=self.api), \
+                patch.object(sys, 'argv', argv), patch('sys.stdout', new_callable=io.StringIO) as out:
+            self.assertEqual(tracker.main(), status, out.getvalue())
+            return json.loads(out.getvalue())
+
+    def test_relizor_batch_submit_74(self):
+        self.publication_batch()
+        result = self.reconcile_cli()
+        self.assertCountEqual(result['completed'], [73, 75, 74])
+        for n in (73, 75, 74):
+            issue = self.t.get(n)
+            self.assertEqual((issue['state'], issue['state_reason']), ('closed', 'completed'))
+            self.assertNotIn(tracker.AWAITING_PUSH, tracker.label_names(issue))
+        self.assertEqual(self.t.view.read_text().count('| completed |'), 3)
+        self.api.mutations.clear()
+        self.reconcile_cli()
+        self.assertFalse(self.api.mutations)
+
+    def test_batch_isolates_deeply_nested_result_comment(self):
+        self.publication_batch()
+        nested = '[' * 2000 + ']' * 2000
+        self.api.comments[73].append({'body': '```wf-result\n' + nested + '\n```'})
+        foreign = dict(repository='owner/repo', number=75, target='other')
+        self.api.comments[75].append({'body': '```wf-result\n' + json.dumps(foreign) + '\n```'})
+        result = self.reconcile_cli(2)
+        self.assertIn('75', result['blocked'])
+        self.assertIn('73', result['blocked'])
+        self.assertEqual(self.t.get(73)['state'], 'open')
+        self.assertEqual(result['completed'], [74])
+        self.assertEqual(result['overview']['closed'], 1)
+
+    def test_batch_retry_after_one_missing_receipt(self):
+        self.publication_batch()
+        receipt = next(p for p in self.t.operations.glob('result-*.json') if json.loads(p.read_text())['number']==73)
+        data = receipt.read_bytes()
+        receipt.unlink()
+        result = self.reconcile_cli(2)
+        self.assertIn('provenance', result['blocked']['73'])
+        self.assertEqual(self.t.get(73)['state'], 'open')
+        self.assertCountEqual(result['completed'], [74, 75])
+        self.assertEqual(self.t.view.read_text().count('| awaiting-push |'), 1)
+        receipt.write_bytes(data)
+        self.assertEqual(self.reconcile_cli()['completed'], [73])
+
+    def test_batch_isolates_drift_reopen_and_overview_failure(self):
+        self.publication_batch()
+        self.api.issues[0]['title'] = 'Revised requirements'
+        self.api.events[75] = [{'event': 'reopened', 'id': 99}]
+        self.api.issues.append(dict(number=76, labels=['wf'], body='malformed metadata', state='open'))
+        result = self.reconcile_cli(2)
+        self.assertIn('overview_error', result)
+        self.assertIn('requirements', result['blocked']['73'])
+        self.assertIn('generation', result['blocked']['75'])
+        self.assertEqual(result['completed'], [74])
+        self.assertEqual([self.t.get(n)['state'] for n in (73, 75)], ['open', 'open'])
+
+    def test_batch_does_not_cross_target_or_trust_local_tip(self):
+        self.publication_batch()
+        result = self.reconcile_cli(2, target='main')
+        self.assertCountEqual(result['skipped'], [73, 75])
+        self.assertIn('different target', result['blocked']['74'])
+        self.assertFalse(self.api.mutations)
+        self.git('commit', '--allow-empty', '-m', 'unpublished')
+        state = self.root / '.git/wf/state.json'
+        registry = json.loads(state.read_text())
+        registry['tasks']['T73_delivery']['result_commit'] = self.git('rev-parse', 'HEAD')
+        del registry['tasks']['T75_delivery']
+        state.write_text(json.dumps(registry))
+        self.t.awaiting_push(73, self.t.get(73)['fingerprint'], self.git('rev-parse', 'HEAD'),
+                             'develop', task='T73_delivery')
+        result = self.reconcile_cli(2)
+        self.assertIn('not in the remote target', result['blocked']['73'])
+        self.assertIn('registered publication run', result['blocked']['75'])
+        self.assertEqual(result['completed'], [74])
+
     def test_publication_strips_hostile_git_selectors_and_preserves_source(self):
         issue=self.create()
         remote=self.root.parent/'remote.git'
