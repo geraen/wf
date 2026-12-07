@@ -112,6 +112,12 @@ report both healthy `tasks` and per-task `errors`, without hiding healthy work
 or claiming a damaged task is valid. Never clean or archive during this status. Resolve all other phase commands in the bound
 worktree; never silently use another chat's task.
 
+If the user names an alternate integration branch, use the isolated route and
+the [isolated target contract](../_shared/multi-task-contract.md#explicit-integration-target-for-isolated-tasks).
+For an existing task, preserve the recorded target unless the user explicitly
+asks to change it and the guarded retarget operation succeeds. Run all normal
+dependency and Wayfinder checks before retargeting.
+
 ## Status (legacy unregistered artifacts)
 
 1. Read Done rows from `docs/BACKLOG.md`. For each row with a non-empty `Directory` other than `—`,

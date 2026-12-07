@@ -150,6 +150,18 @@ For an isolated standalone light task, use the same source, index and local
 closeout invariants with its exact `L_` key. Omit row projections, overview
 refresh and Issue mutations. End at the local commit and archive.
 
+## Alternate isolated target
+
+When the isolated run names an explicit target different from the hub default,
+keep that branch **unchecked out in every linked checkout**. Resolve the full
+local ref and pin it after FIFO acquisition. The same detached combined candidate,
+checks, evidence, and check-owned closeout apply. Omit hub working-tree/index
+reconciliation for this branch because no checkout is attached to it. Keep
+hub source and index untouched. Check the target is still unchecked out and
+unchanged before the guarded ref update. Record in the journal why the working
+tree and index reconciliation do not apply. Do not move or switch the default
+hub branch. Use the recorded target for finish, submit, and issue reconciliation.
+
 ## Prepare an immutable combined candidate
 
 5. Pin the task's reviewed source candidate: base, branch HEAD, exact owned path

@@ -68,6 +68,38 @@ class WorkspaceTests(unittest.TestCase):
         self.cli("finish", "--hub", self.hub, "--task", task, "--owner", "owner", "--commit", result)
         self.current("release", task=task)
 
+    def test_explicit_isolated_target_and_guarded_retarget(self):
+        first = self.start("L_first")
+        old = first["base"]
+        self.git("branch", "wf/seo")
+        status = Path(first["worktree"]) / ".wf/artifacts/L_first/STATUS.md"
+        status.parent.mkdir(parents=True)
+        status.write_text("Phase: discovery\nImplementation started: no\n")
+        args = ("retarget", "--hub", self.hub, "--task", "L_first", "--owner", "one",
+                "--expected-target", "develop", "--target", "wf/seo")
+        self.assertIn("ownership", self.cli(*args, ok=False))
+        self.cli("lock", "--hub", self.hub, "--resource", "task-L_first", "--owner", "one")
+        changed = self.cli(*args)
+        self.assertEqual((changed["target"], changed["base"], changed["worktree"]), ("wf/seo", old, first["worktree"]))
+        self.assertIn("target changed", self.cli(*args, ok=False))
+        self.cli("unlock", "--hub", self.hub, "--resource", "task-L_first", "--owner", "one")
+        second = self.cli("start", "--hub", self.hub, "--task", "L_second", "--target", "wf/seo")
+        self.assertEqual(second["target"], "wf/seo")
+        default = self.start("L_default")
+        self.assertEqual(default["target"], "develop")
+        self.assertEqual(self.cli("status", "--project", self.hub, "--all")["errors"], {})
+        new = self.git("commit-tree", self.git("rev-parse", f"{old}^{{tree}}"), "-p", old, "-m", "SEO")
+        self.git("update-ref", "refs/heads/wf/seo", new, old)
+        queue = ("--hub", self.hub, "--task", "L_first", "--owner", "one")
+        ticket = self.cli("queue", "enqueue", *queue)["ticket"]
+        self.assertEqual(self.cli("queue", "acquire", *queue, "--ticket", ticket)["target_head"], new)
+        status.replace(status.parent.parent / "retained-status.md")
+        status.parent.rmdir()
+        (self.hub / ".wf/archive/L_first").mkdir(parents=True)
+        result = self.cli("finish", *queue, "--commit", new)
+        self.assertEqual(result["result_commit"], new)
+        self.assertEqual(self.git("rev-parse", "develop"), old)
+
     def test_light_standalone_commits_in_place_and_preserves_index_and_other_work(self):
         worktrees = self.worktrees()
         self.assertEqual(self.start_current()["branch"], "develop")

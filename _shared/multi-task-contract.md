@@ -53,6 +53,25 @@ edit, stage, or use it for workflow routing. Read the hub backlog and exact hub
 Wayfinder paths; retain the existing path validation and hashed handoff rules.
 Other project documents remain task-local code/documentation inputs.
 
+### Explicit integration target for isolated tasks
+
+The registry's target is the default. An isolated GitHub or standalone task may
+explicitly name an existing local integration branch via `start --target BRANCH`. Record this
+branch in STATUS.md. Current-checkout tasks still require the default target.
+The shared FIFO and ownership stay at the hub so tasks for different branches
+cannot publish concurrently.
+
+Before implementation, changing an existing isolated task's target requires
+explicit user direction, its current binding, and the ordinary task lock.
+Verify the tracker identity, unchanged handoff, and source base. Record the
+intent in the task STATUS.md, then run
+`wf_workspace.py retarget --hub HUB --task KEY --owner TOKEN --expected-target OLD --target NEW`.
+The new branch must contain the recorded base. The helper preserves the task's
+base, branch, worktree, and tracker identity. Update the existing STATUS.md target
+from the returned binding and verify it. On an interrupted retarget, read the
+binding and reconcile the recorded intent before proceeding. Never rewrite an
+integration or closeout journal to change a target.
+
 Resolve commands in the current worktree. An explicit key that belongs to a
 different task is an error, not permission to switch silently. From the hub,
 an explicit key may select its worktree for execution; if several tasks exist,

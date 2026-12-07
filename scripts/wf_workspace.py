@@ -208,6 +208,10 @@ def validate_binding(root, task, record, target):
     if location not in ("current", "isolated"):
         raise Blocked("unknown task workspace location")
     current = location == "current"
+    if "isolated_target" in record:
+        if current or not isinstance(record["isolated_target"], str):
+            raise Blocked("invalid isolated target")
+        target = branch(root.parent, record["isolated_target"])
     if record.get("target") != target or record.get("branch") != (target if current else f"wf/{task}"):
         raise Blocked("task target or branch identity mismatch")
     if record.get("lifecycle", "open") not in ("open", "closed"):
@@ -427,14 +431,19 @@ def start(args):
         if args.backlog_id is not None and (tracker or not args.in_place):
             raise Blocked("explicit backlog identity applies only to a current local backlog task")
         target = branch(hub, args.target)
-        if target != state["target"]:
-            raise Blocked("target differs from registered target")
+        if args.in_place and target != state["target"]:
+            raise Blocked("current task target differs from registered target")
+        if target != state["target"] and tracker is None and not task.startswith("L_"):
+            raise Blocked("alternate target requires GitHub tracking or a standalone task")
         if task in state["tasks"]:
             if state["tasks"][task].get("tracker") != tracker:
                 raise Blocked("task tracker identity mismatch")
             if state["tasks"][task].get("lifecycle") == "closed":
                 raise Blocked("task is already closed; reopening requires a new task")
-            return validate_binding(root, task, state["tasks"][task], state["target"])
+            record = validate_binding(root, task, state["tasks"][task], state["target"])
+            if target != record["target"]:
+                raise Blocked("task already has a different target; use guarded retarget before implementation")
+            return record
         if args.in_place:
             source = "github" if tracker else args.backlog_id if args.backlog_id is not None else "none"
             validate_source(task, source, tracker)
@@ -462,6 +471,8 @@ def start(args):
             return record
         worktree = safe_path(root / "worktrees" / task)
         task_branch = f"wf/{task}"
+        if any(target == item.get("branch") for item in state["tasks"].values() if item.get("location") != "current"):
+            raise Blocked("cannot integrate into a WF task branch")
         if worktree.exists():
             raise Blocked("worktree destination already exists; preserve it")
         refs = git(hub, "for-each-ref", "--format=%(refname)", f"refs/heads/{task_branch}")
@@ -470,6 +481,8 @@ def start(args):
         base = git(hub, "rev-parse", f"refs/heads/{target}^{{commit}}")
         record = {"worktree": str(worktree), "branch": task_branch,
                   "base": base, "target": target, "state": "preparing", "lifecycle": "open"}
+        if target != state["target"]:
+            record["isolated_target"] = target
         if tracker is not None:
             record["tracker"] = tracker
         elif task.startswith("L_"):
@@ -522,6 +535,49 @@ def live_queue(queue, now):
             if now < entry["expires_at"] and now < entry["deadline"]]
 
 
+def retarget(args):
+    hub, root = control(args.hub)
+    task = key(args.task)
+    with guard(root):
+        state = load(root)
+        require_hub(hub, state)
+        if state["owners"].get(f"task-{task}") != args.owner:
+            raise Blocked("retarget requires task ownership")
+        if "integration" in state["owners"] or live_queue(validate_queue(state), time.time()):
+            raise Blocked("integration in progress or queued")
+        record = validate_binding(root, task, state["tasks"][task], state["target"])
+        if record.get("location") == "current" or record["lifecycle"] != "open":
+            raise Blocked("only open isolated tasks can change target")
+        if record["target"] != args.expected_target:
+            raise Blocked("target changed; reread the task binding")
+        paths = [
+            safe_path(hub / ".wf" / folder / (task + ".md"))
+            for folder in ("integrations", "closeout")
+        ]
+        if any(path.exists() for path in paths):
+            raise Blocked("existing integration or closeout journal must be resolved first")
+        source = Path(record["worktree"])
+        status_path = safe_path(source / ".wf/artifacts" / task / "STATUS.md")
+        status = status_path.read_text()
+        if re.findall(r"^Phase: (.+)$", status, re.M) != ["discovery"] or re.findall(
+            r"^Implementation started: (.+)$", status, re.M
+        ) != ["no"]:
+            raise Blocked("retarget requires recorded discovery before implementation")
+        target = branch(hub, args.target)
+        if target != state["target"] and record.get("tracker") is None and not task.startswith("L_"):
+            raise Blocked("alternate target requires GitHub tracking or a standalone task")
+        if any(target == item.get("branch") for item in state["tasks"].values() if item.get("location") != "current"):
+            raise Blocked("cannot integrate into a WF task branch")
+        git(hub, "merge-base", "--is-ancestor", record["base"], f"refs/heads/{target}")
+        record["target"] = target
+        if target == state["target"]:
+            record.pop("isolated_target", None)
+        else:
+            record["isolated_target"] = target
+        save(root, state)
+        return record
+
+
 def queue(args):
     project, root = control(args.hub)
     task = key(args.task)
@@ -540,7 +596,7 @@ def queue(args):
         if record.get("lifecycle", "open") != "open":
             raise Blocked("closed task cannot enter integration queue")
         queue = validate_queue(state)
-        target_head = git(project, "rev-parse", state["target"]) if args.action == "acquire" else None
+        target_head = git(project, "rev-parse", f"refs/heads/{record['target']}") if args.action == "acquire" else None
         now = time.time()
         entries = live_queue(queue, now)
         if args.action == "status":
@@ -549,7 +605,7 @@ def queue(args):
         resource = "task-" + task
         owners = state["owners"]
         if owners.get("integration") == args.owner and owners.get(resource) == args.owner:
-            return {"status": "acquired", "task": task, "target_head": git(project, "rev-parse", state["target"])}
+            return {"status": "acquired", "task": task, "target_head": git(project, "rev-parse", f"refs/heads/{record['target']}")}
         entry = next((e for e in queue["entries"] if e["task"] == task), None)
         if entry and entry["owner"] != args.owner and entry in entries:
             raise Blocked("task already queued by another owner")
@@ -796,7 +852,7 @@ def finish(args):
             if (publication.get("commit") != args.commit or not publication.get("reconciled")
                     or state["owners"].get("integration") != args.owner):
                 raise Blocked("current task requires its reconciled publication and integration ownership")
-        git(hub, "merge-base", "--is-ancestor", args.commit, f"refs/heads/{state['target']}")
+        git(hub, "merge-base", "--is-ancestor", args.commit, f"refs/heads/{record['target']}")
         active = safe_path(Path(record["worktree"]) / ".wf/artifacts" / task)
         archive = safe_path(hub / ".wf/archive" / task)
         if active.exists() or not archive.is_dir():
@@ -827,6 +883,9 @@ def parser():
             command.add_argument("--owner")
             command.add_argument("--path", action="append", default=[])
             command.add_argument("--context", action="append", default=[])
+    command = commands.add_parser("retarget")
+    for arg in ("hub", "task", "owner", "expected-target", "target"):
+        command.add_argument("--" + arg, required=True)
     command = commands.add_parser("current")
     command.add_argument("action", choices=("claim", "release", "candidate", "publish"))
     command.add_argument("--hub", required=True)
