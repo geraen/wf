@@ -40,7 +40,7 @@ Do not modify a legacy-complete artifact or choose an unrelated open task.
 Do not send a final answer after a successful phase or task: keep driving the
 same feature in the current turn until a terminal state below.
 
-For research, prototype, verify, and fix in `full`, apply the full-mode stage
+For research, prototype, plan, verify, and fix in `full`, apply the full-mode stage
 delegation rule and bounded correction exception in
 `../_shared/workflow-contract.md`. Reuse an eligible fix worker for verify;
 inspect its fix evidence and record eligibility/phase transition first. Preserve

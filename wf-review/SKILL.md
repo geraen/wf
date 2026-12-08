@@ -147,13 +147,10 @@ the current context and record `single-agent fallback` with the reviewer
 identity in `REVIEW.md`; keep the findings separate and do not claim
 independent multi-agent review.
 
-Reviewer runtime settings: use the coordinator's active model and reasoning
-effort for every reviewer and verifier. Leave model and reasoning overrides
-unset when the worker runtime inherits those settings; if explicit values are
-required, pass the coordinator's active values unchanged. Do not select a
-different model, reasoning effort, service tier, or other runtime option unless
-the user requests it. Record each context's resolved model and reasoning effort
-in `REVIEW.md`; if the runtime does not expose either value, record `unknown`.
+Apply the [worker model policy](../_shared/agent-budget.md#worker-models) to each
+reviewer and finding verifier. Record each context's resolved model and
+reasoning effort in `REVIEW.md`, using `unknown` for values the runtime does
+not expose.
 
 After dispatch, freeze every capsule-scoped project file until the review
 barrier closes. The coordinator may write review manifests, checkpoints, and

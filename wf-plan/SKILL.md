@@ -12,9 +12,17 @@ Read `../_shared/workflow-contract.md`, `../_shared/artifact-contract.md`, and
 
 For `light`, create one task with a user-visible result and acceptance criteria.
 
-For `full`, replace the discovery placeholder with vertical slices: each is
-independently demonstrable or verifiable, declares only real blockers, and fits
-one fresh context window. Keep every task in the feature `TASKS.md`.
+For `full`, apply [full-mode stage delegation](../_shared/workflow-contract.md#full-mode-stage-delegation)
+and the [worker model policy](../_shared/agent-budget.md#worker-models) after
+confirming that discovery is ready for planning. The coordinator gives one
+isolated, read-only worker the bound task and source identity, accepted discovery
+and decisions, current `TASKS.md` and the accepted prototype when applicable.
+The worker returns proposed vertical slices and any blocker. Each slice must be
+independently demonstrable or verifiable, include acceptance criteria, declare
+only real blockers, and fit one fresh context window. The worker returns the
+plan to the coordinator without editing files or starting implementation.
+
+If no worker is available, draft the same plan in the coordinator context.
 
 When a prototype was accepted, read its `prototype/PROTOTYPE.md`. Plan from
 the accepted code and decisions; include replacing stubs, connecting the normal
@@ -28,5 +36,13 @@ Create OpenAPI, architecture, code-map, or expanded plan artifacts only if the
 task changes that contract. Do not create a document merely because a template
 exists.
 
+Before accepting a full plan, the coordinator revalidates the task binding and
+planning inputs and checks coverage, dependencies and blockers against the
+accepted scope. A stale draft or a material unresolved question cannot advance
+the task. Under task ownership, the coordinator replaces the discovery
+placeholder with the accepted slices in `TASKS.md` and records the outcome in
+`STATUS.md`.
+
 After valid tasks are recorded, set next action `$wf implement <slug>` under
-the lifecycle table. Preserve blockers; do not send unfinished blocked work to verify.
+the lifecycle table. Preserve blockers. Verification requires completion of
+unfinished blocked work.

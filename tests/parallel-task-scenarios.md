@@ -45,3 +45,14 @@ Backup acceptance: exclude every dot-prefixed component, preserve all other
 file bytes/modes and symlink identities, compare copied path/hash manifests;
 failed verification prevents edits. Hidden runtime history and Git metadata
 cannot be restored from this deliberately limited backup.
+
+## Worker model and planning scenarios
+
+| Scenario | Expected behavior |
+| --- | --- |
+| Light implementation and review, then full review | Implementation and Spec/Standards use Sol in both modes. Security/Regression uses Sol in light when required and Astra in full. The full finding verifier uses Sol when required. Dispatch leaves effort unset. |
+| Catalog offers stable Astra versions 6.2 and 6.10 and a 6.11 preview | Resolve Astra to stable 6.10 when selectable by the worker runtime. A new invocation can select a later stable release. |
+| Worker can run but the requested family or override is unavailable | Report fallback and dispatch with inherited settings. A model rejection permits fallback only after confirming no worker launched. |
+| Full plan with worker capacity, invoked directly or from run | Sol drafts slices with acceptance criteria and dependencies. Coordinator revalidates inputs, preserves prototype and UI approval evidence, then writes TASKS/STATUS. Only run continues into implementation. |
+| Full plan with no worker capacity, or inputs change while a worker drafts | With no capacity, coordinator plans locally. A stale result cannot advance the task. |
+| Direct light plan | Coordinator records one task without dispatch. |

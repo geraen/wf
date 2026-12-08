@@ -93,7 +93,7 @@ which review coverage remains applicable under `review-continuation.md`.
 ## Full-mode stage delegation
 
 Except for the bounded correction exception below, for an active `full`
-feature the coordinator delegates each research, prototype, verify, and fix
+feature the coordinator delegates each research, prototype, plan, verify, and fix
 invocation to a fresh isolated worker when available,
 whether invoked directly or through `$wf run`. The coordinator gives the worker
 the stage goal, current artifact and applicable instruction paths, authorized
@@ -126,7 +126,7 @@ notify the user in chat and perform that stage in the current context; do not
 create an additional Markdown fallback record. This rule does not change the
 existing implementation or review delegation and fallback rules.
 
-The coordinator retains wayfinder, discussion, discovery, planning, routing,
+The coordinator retains wayfinder, discussion, discovery, plan acceptance, routing,
 short administrative actions, consent and closeout. Use independent discussion
 perspectives when available; otherwise apply the explicitly labelled sequential
 fallback in `wf-discussion`. This section does not change `light` behavior.
