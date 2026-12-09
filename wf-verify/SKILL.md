@@ -21,8 +21,7 @@ not independent verification and does not replace independent review.
 
 Read `../_shared/workflow-contract.md`, `../_shared/artifact-contract.md`,
 `../_shared/git-policy.md`, `../_shared/security.md`,
-`../_shared/tool-policy.md`, `../_shared/review-continuation.md`, and
-`../wf-simplify/SKILL.md`.
+`../_shared/tool-policy.md` and `../_shared/review-continuation.md`.
 
 For a task with `prototype/PROTOTYPE.md`, verify the final implementation against
 the accepted scenarios (including logic prototypes). For UI prototypes, verify
@@ -50,8 +49,10 @@ connection failure as a failed check; skip only when the test environment or
 command is absent, or its guard rejects the configured test target.
 
 Classify the initial checks as `pass`, `pass-with-risk`, or `fail`. Only after
-an initial `pass`, call `$wf simplify <slug>` at most once per verify invocation,
-passing the current source snapshot and successful check evidence. On initial
+an initial `pass`, load `../wf-simplify/SKILL.md` and call
+`$wf simplify <slug>` at most once per verify invocation, passing the current
+source snapshot and successful check evidence. Apply its light-mode eligibility
+rule for concrete duplication or unnecessary abstraction. On initial
 `fail` or `pass-with-risk`, skip simplify and record the reason.
 
 Simplify owns the relevant post-change checks; reuse its commands and results
@@ -92,14 +93,9 @@ the risk and its required acceptance before continuing.
 
 Write `VERIFY.md` for the final source snapshot with commands, results, skipped
 checks and reasons, simplify outcome/reason/changes/post-change checks, and one
-verdict: `pass`, `pass-with-risk`, or `fail`. Record the checked source scope and
-paths and a source snapshot fingerprint: a content hash of their paths and contents,
-including relevant untracked files and additions/deletions. Cover the active
-task's checked source scope and necessary direct callers/callees; exclude WF
-reports and generated check outputs. Recompute it after any source change.
-Include checked documentation and relevant policy files in that same fingerprint,
-even when unchanged. Changes to checked code, documentation or policies invalidate
-prior verification/review evidence; mark it stale and require verify/review again.
+verdict: `pass`, `pass-with-risk`, or `fail`. Changes to checked code, documentation
+or policies invalidate prior verification/review evidence; mark it stale and
+require verify/review again.
 
 For corrections after review, compare the last reviewed candidate with final
 code (including simplify changes). Verify affected behavior, necessary direct
@@ -113,6 +109,11 @@ Before reviewers are created, the coordinator completes the pre-dispatch coverag
 plan in ReviewRun under the continuation contract. Do not create a new verifier
 solely to repeat checks already performed by an eligible fix/verify worker.
 
-Before the final verdict use snapshot from `../_shared/evidence-contract.md`
-for the final candidate/context and embed its JSON once in VERIFY.md. Rebuild
-current scope membership before comparing earlier evidence.
+Before the final verdict, rebuild the checked scope as explicit `candidate`
+and `context` paths. Include relevant untracked files, additions and deletions,
+necessary direct callers/callees, and checked documentation and policies even
+when unchanged. Exclude WF reports and generated check outputs. Use `snapshot`
+from `../_shared/evidence-contract.md` and embed its JSON once in VERIFY.md as
+the source snapshot fingerprint. Recompute scope and snapshot after source
+changes and rebuild current scope before comparing earlier evidence. Use the
+original guards when reading sufficient legacy evidence.

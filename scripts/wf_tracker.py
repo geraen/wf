@@ -68,10 +68,15 @@ def metadata(body):
     return value
 
 
-def normalized(issue, allow_unmanaged=False, generation=0):
+def issue_with_metadata(issue, allow_unmanaged=False):
     require('pull_request' not in issue,'pull request is not a task')
     result=dict(issue)
     result['metadata']=None if allow_unmanaged and not META.search(issue.get('body') or '') else metadata(issue.get('body',''))
+    return result
+
+
+def normalized(issue, allow_unmanaged=False, generation=0):
+    result=issue_with_metadata(issue,allow_unmanaged)
     result['generation']=generation
     result['fingerprint']=digest({'generation':generation,**{k:issue.get(k) for k in ('number','title','body','state','state_reason')}})
     return result
@@ -645,7 +650,7 @@ class Tracker:
     def refresh(self):
         require(self.backend=='github','local backlog is already authoritative; no refresh required')
         with self.guard():
-            issues=self.list()
+            issues=[issue_with_metadata(v) for v in self.all_issues() if 'wf' in label_names(v)]
             if self.view.exists():require(self.view.read_text().startswith(MARKER),'existing local backlog requires explicit migration')
             self.view.parent.mkdir(exist_ok=True)
             workspace.atomic_bytes(self.view,self.render(issues).encode(),self.view.stat().st_mode & 0o777 if self.view.exists() else 0o644)

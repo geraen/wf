@@ -8,7 +8,14 @@ Use official docs or local docs first. If Context7 or another docs tool is unava
 
 ## Commands
 
-Run local checks that the project already supports. Do not install missing tools automatically. If a missing tool blocks progress, report the exact command that would install it and ask for confirmation.
+Run local checks that the project already supports. Set up existing locked
+dependencies in the checkout that will run the check under the
+[consent policy](consent-policy.md#tier-a-automatic) and its worktree isolation
+procedure. This includes executables supplied by locked dev dependencies.
+
+For a missing tool outside that authorization, request confirmation before
+installing it separately under the [Tier C policy](consent-policy.md#tier-c-explicit-confirmation-required).
+If it blocks a check, report the missing tool and the proposed installation command.
 
 ## Long-running work
 

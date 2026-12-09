@@ -131,10 +131,8 @@ review.
   persistence, or production failure paths.
 - `full`: require Spec, Standards and Security/Regression coverage. The first
   review runs all three passes; subsequent reviews use the continuation decision.
-  Perform one consolidated `Security/Regression` rerun only for concrete
-  primary-axis requests identifying a scenario, related code and uncovered gap.
-  No requests means skip. Send the complete deduplicated finding set to a
-  fresh-context verifier only when non-empty; otherwise skip with reason.
+  Use the [continuation checklist](../_shared/review-continuation.md#additional-passes-and-findings)
+  for additional passes and the fresh-context finding verifier.
 
 For `light`, the same continuation decision may reuse valid prior axis coverage;
 the mode's required axes and Security triggers are unchanged. Record coverage for
@@ -157,12 +155,10 @@ barrier closes. The coordinator may write review manifests, checkpoints, and
 quarantine records, but must not edit the diff, task, policies, or other
 review-scoped inputs while a pass is running. Wait for every required primary
 dispatched pass to reach a terminal state on the same capsule and validate
-all reuse entries. Collect concrete Security/Regression rerun requests and,
-only when present, execute one consolidated rerun within the pinned scope.
-Do not recurse: if the rerun asks for expanded scope, close
-as `invalidated`; if it requests another rerun, close as `incomplete`. In
-`full`, run the verifier after any requested rerun against the complete
-finding set only when non-empty; otherwise record it as skipped.
+all reuse entries. Apply the continuation checklist to any Security/Regression
+rerun requests, then to the finding verifier in `full`. If the rerun asks for
+expanded scope, close as `invalidated`; if it requests another rerun, close as
+`incomplete`.
 Do not fix an early finding while another required pass is running. Synthesize
 only after the barrier closes; fixes happen as one batch after the ReviewRun
 closes.
@@ -184,12 +180,9 @@ required pass in `timeout`, `idle_timeout`, `parse_failed`, `unknown`, or
 Apply the lifecycle contract's Quality cycles and attempts; direct review
 invocations and runner invocations use the same persistent accounting.
 
-Finding IDs must be stable across retries and later reviews. Match IDs using
-rule, semantic location and evidence; line shifts alone never create a new ID.
-Deduplicate cross-axis reports while preserving source IDs and evidence. Track
-`new`, `confirmed`, `rejected`, `resolved`, `reopened`, and `unresolved`.
-When evidence proves a resolved issue persists or returns, mark it `reopened`;
-never discard its evidence during retry or synthesis.
+Apply the continuation checklist to match stable finding IDs, deduplicate
+findings and preserve their history. Track `new`, `confirmed`, `rejected`,
+`resolved`, `reopened`, and `unresolved`.
 
 Keep review roles separate: Spec checks acceptance criteria and scope;
 Standards checks repository rules and heuristic smells; Security/Regression
@@ -202,11 +195,7 @@ waits; a timestamp sampled before an await is not sufficient. Require a
 public-seam delay regression, and rollback evidence when a claim precedes
 rejection, for changed behavior in this path.
 
-Record an explicit Security decision and trigger checklist. Any primary review
-axis may request inclusion in the single consolidated Security/Regression
-rerun only with a concrete scenario, related code and uncovered primary gap.
-That rerun cannot trigger another rerun; if it requires scope expansion,
-close the ReviewRun as `invalidated`.
+Record the explicit Security decision and the trigger checklist in the report.
 
 Bound each reviewer context to the source task, relevant contracts/policies,
 changed files, and necessary direct callers/callees. Record every scope

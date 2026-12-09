@@ -121,6 +121,25 @@ class WorkspaceTests(unittest.TestCase):
         self.finish_current("L_edit", result["commit"])
         self.assertEqual(self.start_current("L_next")["location"], "current")
 
+    def test_current_candidate_batches_literal_missing_paths(self):
+        nested = self.hub / "nested"
+        nested.mkdir()
+        for name in ("gone [1].txt", "keep.txt"):
+            (nested / name).write_text(name)
+        self.git("add", "nested")
+        self.git("commit", "-m", "Add nested inputs")
+        self.start_current("L_edit", "--path", "nested/gone [1].txt",
+                           "--path", "nested/*.txt", "--path", ":absent")
+        (self.hub / "shared.txt").unlink()
+        (nested / "gone [1].txt").unlink()
+        index = self.hub / ".git" / "index"
+        before = index.read_bytes()
+        result = self.current("candidate")
+        self.assertCountEqual(result["paths"], ["nested/gone [1].txt", "shared.txt"])
+        self.assertEqual(self.git("ls-tree", "-r", "--name-only", result["tree"]),
+                         "docs/BACKLOG.md\nnested/keep.txt")
+        self.assertEqual(index.read_bytes(), before)
+
     def test_light_local_backlog_commits_only_the_checked_projection(self):
         worktrees = self.worktrees()
         task = "T1_text"

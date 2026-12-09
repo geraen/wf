@@ -710,8 +710,17 @@ def current_tree(project, record, folder, projection):
     index = folder / "candidate"
     git(project, "read-tree", record["base"], index=index)
     # Only add paths present in the base or working tree (including symlinks).
-    paths = [p for p in record["paths"] if os.path.lexists(project / p)
-             or git(project, "ls-files", "-z", "--", p, index=index)]
+    missing = {p for p in record["paths"] if not os.path.lexists(project / p)}
+    matched = set()
+    if missing:
+        tracked = git(project, "ls-files", "-z", "--", *sorted(missing), index=index)
+        for path in tracked.split("\0"):
+            # A literal Git pathspec can also match tracked descendants.
+            while path:
+                if path in missing:
+                    matched.add(path)
+                path = os.path.dirname(path)
+    paths = [p for p in record["paths"] if p not in missing or p in matched]
     if paths:
         git(project, "add", "--all", "--", *paths, index=index)
     if projection:

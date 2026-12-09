@@ -81,12 +81,20 @@ def git(root, *args):
                           text=True, env={**env, "GIT_OPTIONAL_LOCKS": "0"})
 
 
-def readable_source(root, value):
-    # Refuse ignored untracked inputs before opening them, including local secrets.
+def in_git_worktree(root):
     if not any(os.path.lexists(directory / ".git") for directory in (root, *root.parents)):
-        return
+        return False
     inside = git(root, "rev-parse", "--is-inside-work-tree")
     require(inside.returncode == 0 and inside.stdout.strip() == "true", "cannot inspect bound Git worktree")
+    return True
+
+
+def readable_source(root, value, *, in_git=None):
+    # Refuse ignored untracked inputs before opening them, including local secrets.
+    if in_git is None:
+        in_git = in_git_worktree(root)
+    if not in_git:
+        return
     tracked = git(root, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", value)
     ignored = git(root, "check-ignore", "--no-index", "-q", "--", "./" + value)
     require(tracked.returncode in (0, 1) and ignored.returncode in (0, 1),
@@ -95,10 +103,10 @@ def readable_source(root, value):
             "ignored untracked input is excluded; do not materialize it")
 
 
-def entry(root, value, recovery=False, task=None):
+def entry(root, value, recovery=False, task=None, *, in_git=None):
     path = source_path(root, value)
     if not recovery:
-        readable_source(root, value)
+        readable_source(root, value, in_git=in_git)
     try:
         info = path.lstat()
     except FileNotFoundError:
@@ -149,8 +157,10 @@ def scope_paths(scope):
 def snapshot(root, scope):
     root = control_path(root)
     require(root.is_dir(), "source root is not a directory")
-    rows = [{"path": path, "role": role, **entry(root, path)}
-            for path, role in scope_paths(scope)]
+    paths = scope_paths(scope)
+    in_git = in_git_worktree(root)
+    rows = [{"path": path, "role": role, **entry(root, path, in_git=in_git)}
+            for path, role in paths]
     payload = {"schema": 1, "entries": rows}
     return {**payload, "root": str(root), "sha256": digest(payload)}
 

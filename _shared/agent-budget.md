@@ -7,8 +7,7 @@ worker slot. Never hardcode six or any other runtime capacity.
 At invocation start use the runtime's advertised total capacity and live-agent
 inventory when available. Count the coordinator and ALL active descendant
 workers, including other branches of the same agent tree. Free capacity is
-`max(0, total - active)`. In this session total is four, but this example is not
-a default for other sessions. Unknown capacity means no worker dispatch: use
+`max(0, total - active)`. Unknown capacity means no worker dispatch: use
 sequential fallback. A worktree is not evidence of a live agent.
 
 Only the root invocation coordinator dispatches workers and tracks reservations

@@ -124,6 +124,26 @@ class TrackerTests(unittest.TestCase):
         self.api.issues[0]['state_reason']='completed'
         self.t.start(2,second['fingerprint'])
 
+    def test_refresh_paginates_without_issue_history(self):
+        body = tracker.task_body('Requirements', {'slug': 'task', 'depends': ['issue:1']})
+        self.api.issues = [
+            dict(number=i, title=f'Task {i}', body=body, labels=['wf'],
+                 state='closed' if i == 120 else 'open')
+            for i in range(1, 121)
+        ]
+        self.api.issues[1]['labels'].append(tracker.PAUSED)
+        self.api.events[2] = [{'event': 'reopened', 'id': 42}]
+        expected = self.t.render(self.t.list())
+        with patch.object(self.api, 'request', wraps=self.api.request) as request:
+            result = self.t.refresh()
+        self.assertEqual((result['open'], result['closed']), (119, 1))
+        self.assertEqual(
+            [call.args[1].split('/repos/owner/repo/', 1)[1] for call in request.call_args_list],
+            [f'issues?state=all&per_page=100&page={page}' for page in (1, 2)],
+        )
+        without_time = lambda value: [line for line in value.splitlines() if not line.startswith('Updated:')]
+        self.assertEqual(without_time(self.t.view.read_text()), without_time(expected))
+
     def test_refresh_preserves_file_on_network_failure(self):
         self.create()
         self.t.refresh()
