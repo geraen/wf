@@ -113,7 +113,7 @@ flowchart TD
 The **hub** is the primary checkout WF uses to coordinate tasks. In local mode,
 its `docs/BACKLOG.md` is the editable source of task status. In GitHub mode, the
 repository's Issues hold the requirements, dependencies, and status. The same
-Markdown file is a generated Open/Done overview. `$wf backlog refresh` updates
+Markdown file is a generated overview of open Issues. `$wf backlog refresh` updates
 that overview after Issue edits on GitHub. A task worktree may contain a
 snapshot of the file. WF routes task operations using the hub's tracker binding.
 

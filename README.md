@@ -113,7 +113,7 @@ Use `$wf backlog pause #25` to pause a started task before `implement`. Both
 trackers keep the task open and retain its workspace and phase. Use `$wf #25`
 or `$wf run #25` to resume it after the usual checks.
 
-Keep reading `docs/BACKLOG.md` for one local Open/Done overview, with links,
+Keep reading `docs/BACKLOG.md` for a local overview of open GitHub Issues, with links,
 priorities, dependencies and refresh time. WF regenerates it after task changes;
 use `$wf backlog refresh` after editing Issues on the website. Do not edit the
 generated rows or include this view in automatic code commits. The last view
@@ -179,7 +179,7 @@ operations retain their stop/recovery rules. [Consent policy](_shared/consent-po
   never scan it in ordinary WF commands. Explicit submit and PR commands may
   read only the selected task reports under the archive contract.
 - `docs/BACKLOG.md`: an editable tracker for non-GitHub projects; a generated
-  Open/Done overview of Issues for GitHub projects. Start item `#25` with
+  overview of open Issues for GitHub projects. Start item `#25` with
   `$wf #25`, or start and continue it with `$wf run #25`; WF checks recorded
   dependencies before creating or resuming its feature artifact. The runner continues through checks and local integration in
   the configured target branch unless a decision, consent boundary or blocker

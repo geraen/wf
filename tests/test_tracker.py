@@ -133,7 +133,8 @@ class TrackerTests(unittest.TestCase):
         ]
         self.api.issues[1]['labels'].append(tracker.PAUSED)
         self.api.events[2] = [{'event': 'reopened', 'id': 42}]
-        expected = self.t.render(self.t.list())
+        self.t.view.parent.mkdir()
+        self.t.view.write_text(tracker.MARKER + '\n## Done\n\n| old closed row |\n')
         with patch.object(self.api, 'request', wraps=self.api.request) as request:
             result = self.t.refresh()
         self.assertEqual((result['open'], result['closed']), (119, 1))
@@ -141,8 +142,13 @@ class TrackerTests(unittest.TestCase):
             [call.args[1].split('/repos/owner/repo/', 1)[1] for call in request.call_args_list],
             [f'issues?state=all&per_page=100&page={page}' for page in (1, 2)],
         )
-        without_time = lambda value: [line for line in value.splitlines() if not line.startswith('Updated:')]
-        self.assertEqual(without_time(self.t.view.read_text()), without_time(expected))
+        overview = self.t.view.read_text()
+        self.assertIn('## Open\n', overview)
+        self.assertEqual(sum(line.startswith('| [#') for line in overview.splitlines()), 119)
+        self.assertIn('| paused | Task 2 |', overview)
+        self.assertNotIn('## Done', overview)
+        self.assertNotIn('old closed row', overview)
+        self.assertNotIn('[#120]', overview)
 
     def test_refresh_preserves_file_on_network_failure(self):
         self.create()
@@ -222,7 +228,11 @@ class TrackerTests(unittest.TestCase):
             issue = self.t.get(n)
             self.assertEqual((issue['state'], issue['state_reason']), ('closed', 'completed'))
             self.assertNotIn(tracker.AWAITING_PUSH, tracker.label_names(issue))
-        self.assertEqual(self.t.view.read_text().count('| completed |'), 3)
+        overview = self.t.view.read_text()
+        self.assertIn('## Open\n', overview)
+        self.assertNotIn('## Done', overview)
+        self.assertNotIn('| [#', overview)
+        self.assertEqual(result['overview']['closed'], 3)
         self.api.mutations.clear()
         self.reconcile_cli()
         self.assertFalse(self.api.mutations)

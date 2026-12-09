@@ -101,7 +101,7 @@ rolling back another writer's work. Do not claim cross-machine atomicity.
 
 ## Local overview
 
-`docs/BACKLOG.md` remains a readable Open/Done overview with issue links,
+`docs/BACKLOG.md` remains a readable overview of open Issues with links,
 priorities, dependencies, phase and last successful refresh time. It starts
 with `<!-- wf-github-overview: 1 -->`; never edit its generated rows by hand.
 Task mutations refresh it after the canonical operation. `$wf backlog refresh`
