@@ -68,6 +68,63 @@ class WorkspaceTests(unittest.TestCase):
         self.cli("finish", "--hub", self.hub, "--task", task, "--owner", "owner", "--commit", result)
         self.current("release", task=task)
 
+    def test_new_isolated_worktrees_use_config_and_resume_keeps_saved_path(self):
+        legacy = self.start("T1_one")
+        self.assertEqual(Path(legacy["worktree"]), self.hub / ".git/wf/worktrees/T1_one")
+        external_root = self.hub.parent / "external worktrees"
+        self.git("config", "--local", "wf.worktreeRoot", external_root)
+        external = self.start("T2_two")
+        destination = external_root / "T2_two" / self.hub.name
+        self.assertEqual(Path(external["worktree"]), destination)
+        self.assertEqual(self.cli("status", "--project", destination)["task"], "T2_two")
+        self.assertEqual(self.start("T1_one"), legacy)
+
+        self.git("config", "--local", "wf.worktreeRoot", self.hub.parent / "next")
+        self.assertEqual(self.start("T2_two"), external)
+        self.assertEqual(self.cli("status", "--project", self.hub, "--all")["errors"], {})
+        self.assertEqual(Path(self.start("T3_three")["worktree"]),
+                         self.hub.parent / "next" / "T3_three" / self.hub.name)
+        self.assertEqual(self.start_current()["worktree"], str(self.hub))
+
+    def test_external_worktree_rejects_unsafe_or_occupied_destination(self):
+        registry = self.hub / ".git/wf/state.json"
+        before = registry.read_bytes()
+        external_root = self.hub.parent / "external"
+        destination = external_root / "T1_one" / self.hub.name
+        destination.mkdir(parents=True)
+        (destination / "user.txt").write_text("preserve\n")
+        symlink = self.hub.parent / "alias"
+        symlink.symlink_to(external_root, target_is_directory=True)
+        for root, message in (("", "absolute path"), ("relative", "absolute path"),
+                              (self.hub / "nested", "outside the hub"),
+                              (symlink, "symlink control path"),
+                              (external_root, "destination already exists")):
+            with self.subTest(root=root):
+                self.git("config", "--local", "wf.worktreeRoot", root)
+                self.assertIn(message, self.cli("start", "--hub", self.hub, "--task", "T1_one",
+                                                "--target", "develop", ok=False))
+                self.assertEqual(registry.read_bytes(), before)
+        self.assertEqual((destination / "user.txt").read_text(), "preserve\n")
+
+    def test_resume_rejects_incompatible_checkout_at_saved_external_path(self):
+        self.git("config", "--local", "wf.worktreeRoot", self.hub.parent / "external")
+        record = self.start("T1_one")
+        destination = Path(record["worktree"])
+        self.git("checkout", "-b", "wrong", cwd=destination)
+        args = ("status", "--project", self.hub, "--task", "T1_one")
+        self.assertIn("branch does not match", self.cli(*args, ok=False))
+        self.git("checkout", "wf/T1_one", cwd=destination)
+
+        moved = self.hub.parent / "moved"
+        self.git("worktree", "move", destination, moved)
+        destination.mkdir()
+        (destination / ".git").write_bytes((moved / ".git").read_bytes())
+        self.assertIn("not registered at the saved path", self.cli(*args, ok=False))
+        (destination / ".git").unlink()
+        self.git("clone", str(self.hub), str(destination))
+        self.git("checkout", "-b", "wf/T1_one", cwd=destination)
+        self.assertIn("repository identity changed", self.cli(*args, ok=False))
+
     def test_explicit_isolated_target_and_guarded_retarget(self):
         first = self.start("L_first")
         old = first["base"]
@@ -325,11 +382,16 @@ class WorkspaceTests(unittest.TestCase):
     def test_github_workspace_binds_issue_identity_and_blocks_pending_migration(self):
         config = self.hub / ".wf-tracker.json"
         config.write_text(json.dumps({"schema": 1, "backend": "github", "repository": "example/project"}))
+        external_root = self.hub.parent / "external"
+        self.git("config", "--local", "wf.worktreeRoot", external_root)
+        self.git("branch", "wf/seo")
         self.assertIn("exact issue", self.start_error("T1_one"))
-        args = ("start", "--hub", self.hub, "--task", "T1_one", "--target", "develop",
+        args = ("start", "--hub", self.hub, "--task", "T1_one", "--target", "wf/seo",
                 "--issue-repository", "example/project", "--issue-number", "1")
         record = self.cli(*args)
         self.assertEqual(record["tracker"], {"backend": "github", "repository": "example/project", "number": 1})
+        self.assertEqual(record["target"], "wf/seo")
+        self.assertEqual(Path(record["worktree"]), external_root / "T1_one" / self.hub.name)
         self.assertIn("identity", self.cli(*args[:-3], "different/project", "--issue-number", "1", ok=False))
         journal = self.hub / ".wf/operations/tracker-migration.json"
         journal.parent.mkdir(parents=True)

@@ -37,13 +37,15 @@ def key(value):
     return value
 
 
-def git(project, *args, index=None):
+def git(project, *args, index=None, missing_ok=False):
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
     env["GIT_OPTIONAL_LOCKS"] = "0"
     if index is not None:
         env["GIT_INDEX_FILE"] = str(index)
     result = subprocess.run(["git", "--literal-pathspecs", "-C", str(project), *args],
                             text=True, capture_output=True, env=env)
+    if missing_ok and result.returncode == 1 and not result.stderr:
+        return None
     if result.returncode:
         raise Blocked(result.stderr.strip() or f"git failed: {' '.join(args)}")
     return result.stdout.rstrip("\n") if "-z" in args else result.stdout.strip()
@@ -200,6 +202,19 @@ def branch(project, value):
     return value
 
 
+def isolated_worktree(root, task, external_root):
+    if external_root is None:
+        return safe_path(root / "worktrees" / task)
+    hub = root.parent.parent
+    path = Path(external_root)
+    if not path.is_absolute() or ".." in path.parts:
+        raise Blocked("wf.worktreeRoot must be an absolute path without '..'")
+    destination = safe_path(path / task / hub.name)
+    if destination.is_relative_to(hub) or hub.is_relative_to(destination):
+        raise Blocked("external worktree destination must be outside the hub checkout")
+    return destination
+
+
 def validate_binding(root, task, record, target):
     key(task)
     if not isinstance(record, dict):
@@ -227,7 +242,8 @@ def validate_binding(root, task, record, target):
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", record.get("base", "")):
         raise Blocked("invalid task base commit")
     git(root.parent, "rev-parse", "--verify", f"{record['base']}^{{commit}}")
-    expected = safe_path(root.parent.parent) if current else safe_path(root / "worktrees" / task)
+    expected = (safe_path(root.parent.parent) if current else
+                isolated_worktree(root, task, record.get("worktree_root")))
     if record.get("worktree") != str(expected):
         raise Blocked("task worktree does not match registry location")
     if record.get("state") != "active":
@@ -235,6 +251,10 @@ def validate_binding(root, task, record, target):
     actual, actual_root = control(expected)
     if actual != expected or actual_root != root:
         raise Blocked("worktree repository identity changed")
+    if not current:
+        registered = git(expected, "worktree", "list", "--porcelain", "-z").split("\0\0")
+        if not any(entry.startswith(f"worktree {expected}\0") for entry in registered):
+            raise Blocked("worktree is not registered at the saved path")
     if (not current or record.get("lifecycle", "open") == "open") and (
         git(expected, "symbolic-ref", "--short", "HEAD") != record.get("branch")
     ):
@@ -469,7 +489,9 @@ def start(args):
             state["tasks"][task] = record
             save(root, state)
             return record
-        worktree = safe_path(root / "worktrees" / task)
+        configured = git(hub, "config", "--local", "-z", "--get", "wf.worktreeRoot", missing_ok=True)
+        external_root = configured.removesuffix("\0") if configured is not None else None
+        worktree = isolated_worktree(root, task, external_root)
         task_branch = f"wf/{task}"
         if any(target == item.get("branch") for item in state["tasks"].values() if item.get("location") != "current"):
             raise Blocked("cannot integrate into a WF task branch")
@@ -481,15 +503,17 @@ def start(args):
         base = git(hub, "rev-parse", f"refs/heads/{target}^{{commit}}")
         record = {"worktree": str(worktree), "branch": task_branch,
                   "base": base, "target": target, "state": "preparing", "lifecycle": "open"}
+        if external_root is not None:
+            record["worktree_root"] = str(worktree.parent.parent)
         if target != state["target"]:
             record["isolated_target"] = target
         if tracker is not None:
             record["tracker"] = tracker
         elif task.startswith("L_"):
             record["source"] = "none"
+        worktree.parent.mkdir(parents=True, exist_ok=True)
         state["tasks"][task] = record
         save(root, state)
-        worktree.parent.mkdir(exist_ok=True)
         try:
             git(hub, "worktree", "add", "-b", task_branch, str(worktree), base)
             record["state"] = "active"

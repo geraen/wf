@@ -3,9 +3,11 @@
 For registered tasks resolve the hub/worktree via `multi-task-contract.md`.
 Active artifact paths are relative to the bound task worktree; backlog,
 Wayfinders, closeout/integration journals and archives are relative to the hub.
-The common Git directory's `wf/` stores only local registry, locks and managed
-worktrees. Never stage it. Reject unsafe paths and symlink ancestors before
-reading/writing control data; do not infer ownership from a path name.
+The common Git directory's `wf/` stores only local registry, locks and the
+default managed worktrees. See [the worktree root setting](multi-task-contract.md#worktree-root-for-new-isolated-tasks)
+for external worktrees. Never stage the control directory. Reject unsafe paths
+and symlink ancestors before reading/writing control data; do not infer
+ownership from a path name.
 
 
 Use repository-relative paths in project artifacts and package-relative paths inside skill docs.

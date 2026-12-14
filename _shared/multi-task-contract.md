@@ -53,6 +53,23 @@ edit, stage, or use it for workflow routing. Read the hub backlog and exact hub
 Wayfinder paths; retain the existing path validation and hashed handoff rules.
 Other project documents remain task-local code/documentation inputs.
 
+### Worktree root for new isolated tasks
+
+The default path is `.git/wf/worktrees/<directory-key>`. To create new isolated
+checkouts outside the hub, configure the hub's local Git setting `wf.worktreeRoot`
+with an absolute path without symlinks or `..`. WF creates the checkout under
+`<root>/<directory-key>/<hub-directory-name>`. For Codex Desktop run this in
+the hub checkout before starting the task:
+
+```sh
+git config --local wf.worktreeRoot "$HOME/.codex/worktrees"
+```
+
+Use the resulting checkout path when attaching it to the Codex chat. Remove
+the setting with `git config --local --unset wf.worktreeRoot` to restore the
+default for future starts. Existing tasks resume at their saved paths after
+either change. The hub, registry and locks stay in place.
+
 ### Explicit integration target for isolated tasks
 
 The registry's target is the default. An isolated GitHub or standalone task may
