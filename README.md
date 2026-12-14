@@ -1,4 +1,4 @@
-# WF v2 — adaptive local-first workflow
+# WF — adaptive local-first workflow
 
 **English** · [Русский](README.ru.md)
 
