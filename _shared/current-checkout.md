@@ -89,9 +89,10 @@ recovery/publication rules in the hub:
 4. Check FINALIZE owns archive/cleanup and, for a local row, the surgical
    live transition to Done. For an Issue or standalone, validate the result
    commit and local archive with that exact source identity, with no row step.
-   Run `finish` with the exact SHA under both locks. For GitHub, record
+   Create the verified closeout confirmation under `archive-contract.md` and run
+   `complete` with the exact SHA under both locks. For GitHub, record
    `awaiting-push` and retain the normal submit/remote completion boundary.
-   Release checkout ownership after the local closeout, including when
+   Completion releases checkout ownership after the local closeout, including when
    awaiting-push recording needs a retry. Recover pending tracker operations
    from their journals without repeating the commit or allocating a checkout.
 

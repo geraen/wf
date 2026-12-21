@@ -162,7 +162,7 @@ def guard(root, create=False, *, read_only=False):
                 if remaining <= 0:
                     raise Blocked("shared state busy after 5 seconds; retry later") from error
                 time.sleep(min(0.05, remaining))
-        yield
+        yield fd
     finally:
         os.close(fd)
 
@@ -870,31 +870,101 @@ def current(args):
 def finish(args):
     hub, root = control(args.hub)
     task = key(args.task)
-    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", args.commit):
-        raise Blocked("finish requires the exact full commit SHA")
     with guard(root):
         state = load(root)
         require_hub(hub, state)
-        if state["owners"].get(f"task-{task}") != args.owner:
-            raise Blocked("task owner mismatch; task remains open")
+        return finish_locked(hub, root, state, task, args)
+
+
+def finish_locked(hub, root, state, task, args):
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", args.commit):
+        raise Blocked("finish requires the exact full commit SHA")
+    if state["owners"].get(f"task-{task}") != args.owner:
+        raise Blocked("task owner mismatch; task remains open")
+    if getattr(args, "complete", False) and state["owners"].get("integration") != args.owner:
+        raise Blocked("completion requires integration ownership")
+    if task not in state["tasks"]:
+        raise Blocked("unknown task")
+    record = validate_binding(root, task, state["tasks"][task], state["target"])
+    if record.get("location") == "current":
+        publication = record.get("publication", {})
+        if (publication.get("commit") != args.commit or not publication.get("reconciled")
+                or state["owners"].get("integration") != args.owner):
+            raise Blocked("current task requires its reconciled publication and integration ownership")
+    git(hub, "merge-base", "--is-ancestor", args.commit, f"refs/heads/{record['target']}")
+    active = safe_path(Path(record["worktree"]) / ".wf/artifacts" / task)
+    archive = safe_path(hub / ".wf/archive" / task)
+    if active.exists() or not archive.is_dir():
+        raise Blocked("closeout paths do not prove completion")
+    if record.get("lifecycle") == "closed" and record.get("result_commit") != args.commit:
+        raise Blocked("closed task commit mismatch")
+    record.update(lifecycle="closed", result_commit=args.commit)
+    save(root, state)
+    return record
+
+
+def verify_closeout(hub, task, owner, commit):
+    journal = safe_path(hub / ".wf" / "closeout" / (task + ".md"))
+    integration = safe_path(hub / ".wf" / "integrations" / (task + ".md"))
+    confirmation = safe_path(hub / ".wf" / "closeout" / (task + ".confirmed.json"))
+    archive = safe_path(hub / ".wf" / "archive" / task)
+    if not journal.is_file() or not integration.is_file() or not confirmation.is_file() or not archive.is_dir():
+        raise Blocked("confirmed closeout evidence missing; locks preserved")
+    proof = json.loads(confirmation.read_text())
+    stat = archive.stat()
+    expected = {"schema": 1, "task": task, "owner": owner, "commit": commit,
+                "phase": "complete", "journal_sha256": hashlib.sha256(journal.read_bytes()).hexdigest(),
+                "integration_sha256": hashlib.sha256(integration.read_bytes()).hexdigest(),
+                "archive_device": stat.st_dev, "archive_inode": stat.st_ino}
+    if proof != expected:
+        raise Blocked("closeout confirmation mismatch; locks preserved")
+
+
+def complete(args):
+    hub, root = control(args.hub)
+    task = key(args.task)
+    with guard(root) as guard_fd:
+        state = load(root)
+        require_hub(hub, state)
         if task not in state["tasks"]:
             raise Blocked("unknown task")
         record = validate_binding(root, task, state["tasks"][task], state["target"])
-        if record.get("location") == "current":
-            publication = record.get("publication", {})
-            if (publication.get("commit") != args.commit or not publication.get("reconciled")
-                    or state["owners"].get("integration") != args.owner):
-                raise Blocked("current task requires its reconciled publication and integration ownership")
-        git(hub, "merge-base", "--is-ancestor", args.commit, f"refs/heads/{record['target']}")
-        active = safe_path(Path(record["worktree"]) / ".wf/artifacts" / task)
-        archive = safe_path(hub / ".wf/archive" / task)
-        if active.exists() or not archive.is_dir():
-            raise Blocked("closeout paths do not prove completion")
-        if record.get("lifecycle") == "closed" and record.get("result_commit") != args.commit:
-            raise Blocked("closed task commit mismatch")
-        record.update(lifecycle="closed", result_commit=args.commit)
+        receipt = record.get("completion")
+        if receipt is not None:
+            if (receipt != {"owner": args.owner, "commit": args.commit}
+                    or record.get("lifecycle") != "closed" or record.get("result_commit") != args.commit):
+                raise Blocked("completion identity mismatch")
+            return {"task": task, "commit": args.commit, "released": True}
+        verify_closeout(hub, task, args.owner, args.commit)
+        args.complete = True
+        record = finish_locked(hub, root, state, task, args)
+        if record.get("lifecycle") != "closed" or record.get("result_commit") != args.commit:
+            raise Blocked("completion requires the exact closed task and commit")
+        resources = ("integration", f"task-{task}")
+        if any(state["owners"].get(resource) != args.owner for resource in resources):
+            raise Blocked("completion owner mismatch; locks preserved")
+        verify_closeout(hub, task, args.owner, args.commit)
+        hook = safe_path(hub / "scripts" / "wf-codegraph.py")
+        if hook.exists():
+            if not hook.is_file():
+                raise Blocked("CodeGraph hook is not a regular file; locks preserved")
+            try:
+                result = subprocess.run([sys.executable, str(hook), args.commit], cwd=hub,
+                                        text=True, capture_output=True, timeout=180, pass_fds=(guard_fd,))
+                if result.stdout:
+                    print(result.stdout, end="", file=sys.stderr)
+                if result.stderr:
+                    print(result.stderr, end="", file=sys.stderr)
+                if result.returncode:
+                    print(f"Warning: CodeGraph refresh exited {result.returncode}", file=sys.stderr)
+            except (OSError, subprocess.SubprocessError) as error:
+                print(f"Warning: CodeGraph refresh incomplete ({error})", file=sys.stderr)
+        verify_closeout(hub, task, args.owner, args.commit)
+        for resource in resources:
+            del state["owners"][resource]
+        record["completion"] = {"owner": args.owner, "commit": args.commit}
         save(root, state)
-        return record
+    return {"task": task, "commit": args.commit, "released": True}
 
 
 def parser():
@@ -932,11 +1002,12 @@ def parser():
     selection = command.add_mutually_exclusive_group()
     selection.add_argument("--task")
     selection.add_argument("--all", action="store_true")
-    command = commands.add_parser("finish")
-    command.add_argument("--hub", required=True)
-    command.add_argument("--task", required=True)
-    command.add_argument("--owner", required=True)
-    command.add_argument("--commit", required=True)
+    for name in ("finish", "complete"):
+        command = commands.add_parser(name)
+        command.add_argument("--hub", required=True)
+        command.add_argument("--task", required=True)
+        command.add_argument("--owner", required=True)
+        command.add_argument("--commit", required=True)
     for name in ("lock", "unlock"):
         command = commands.add_parser(name)
         command.add_argument("--hub", required=True)

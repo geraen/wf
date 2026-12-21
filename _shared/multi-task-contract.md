@@ -130,8 +130,10 @@ unbounded lock polling or read-then-unlocked writes. Status and backlog read ope
 EXISTING control guard read-only and take a shared lock; they create no control
 files and may run concurrently. Writers retain the exclusive lock and existing
 ownership/CAS rules. A missing/unsafe guard is a control-state problem, not
-permission to recreate it during a read. The short guard waits at most five
-seconds on OS contention only. New integrations use the agent-serviced
+permission to recreate it during a read. Guard acquisition waits at most five
+seconds on OS contention only. Completion holds the exclusive guard through the
+optional bounded CodeGraph hook so competing operations can report busy and retry;
+the hook retains the guard if its invoking helper is interrupted. New integrations use the agent-serviced
 [FIFO waiting procedure](../wf-integrate/SKILL.md#fifo-waiting), without holding
 task ownership or worker slots while queued; only waiting requests expire,
 never persistent ownership. Other contention ends safely after the bounded wait.

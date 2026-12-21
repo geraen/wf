@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -642,6 +643,111 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(self.cli("status", "--project", self.hub, "--task", "T1_one")["lifecycle"], "closed")
         self.cli("unlock", *owner)
         self.start_error("T1_one")
+
+    def test_complete_resumes_after_finish_and_releases_only_owned_locks(self):
+        self.start("T1_one")
+        self.start("T2_two")
+        for resource in ("task-T1_one", "integration"):
+            self.cli("lock", "--hub", self.hub, "--resource", resource, "--owner", "first")
+        commit = self.git("rev-parse", "HEAD")
+        archive = self.hub / ".wf/archive/T1_one"
+        archive.mkdir(parents=True)
+        journal = self.hub / ".wf/closeout/T1_one.md"
+        journal.parent.mkdir(parents=True)
+        journal.write_text("confirmed completed closeout\n")
+        integration = self.hub / ".wf/integrations/T1_one.md"
+        integration.parent.mkdir(parents=True)
+        integration.write_text("completed integration\n")
+        proof = {"schema": 1, "task": "T1_one", "owner": "first", "commit": commit,
+                 "phase": "complete", "journal_sha256": hashlib.sha256(journal.read_bytes()).hexdigest(),
+                 "integration_sha256": hashlib.sha256(integration.read_bytes()).hexdigest(),
+                 "archive_device": archive.stat().st_dev, "archive_inode": archive.stat().st_ino}
+        confirmation = journal.with_name("T1_one.confirmed.json")
+        args = ("--hub", self.hub, "--task", "T1_one", "--owner", "first", "--commit", commit)
+        self.cli("complete", *args, ok=False)
+        confirmation.write_text(json.dumps(proof))
+        self.cli("unlock", "--hub", self.hub, "--resource", "integration", "--owner", "first")
+        self.cli("lock", "--hub", self.hub, "--resource", "integration", "--owner", "second")
+        self.cli("complete", *args, ok=False)
+        self.cli("unlock", "--hub", self.hub, "--resource", "integration", "--owner", "first", ok=False)
+        self.cli("unlock", "--hub", self.hub, "--resource", "integration", "--owner", "second")
+        self.cli("lock", "--hub", self.hub, "--resource", "integration", "--owner", "first")
+        self.cli("finish", *args)
+        hook = self.hub / "scripts/wf-codegraph.py"
+        hook.parent.mkdir()
+        hook.write_text("import pathlib, sys\npathlib.Path('hook-result').write_text(sys.argv[1])\nsys.exit(1)\n")
+        self.cli("complete", "--hub", self.hub, "--task", "T1_one", "--owner", "wrong", "--commit", commit, ok=False)
+        confirmation.write_text(json.dumps({**proof, "phase": "prepared"}))
+        self.cli("complete", *args, ok=False)
+        confirmation.write_text(json.dumps(proof))
+        integration.write_text("unfinished integration")
+        self.cli("complete", *args, ok=False)
+        self.cli("lock", "--hub", self.hub, "--resource", "integration", "--owner", "second", ok=False)
+        integration.write_text("completed integration\n")
+        self.cli("complete", *args)
+        self.assertEqual(self.git("rev-parse", "HEAD"), commit)
+        self.assertEqual((self.hub / "hook-result").read_text(), commit)
+        self.cli("lock", "--hub", self.hub, "--resource", "integration", "--owner", "second")
+        self.cli("lock", "--hub", self.hub, "--resource", "task-T2_two", "--owner", "second")
+        self.cli("complete", *args)
+        self.cli("unlock", "--hub", self.hub, "--resource", "integration", "--owner", "first", ok=False)
+        hook.unlink()
+        next_archive = self.hub / ".wf/archive/T2_two"
+        next_archive.mkdir()
+        next_journal = self.hub / ".wf/closeout/T2_two.md"
+        next_journal.write_text("completed")
+        next_integration = self.hub / ".wf/integrations/T2_two.md"
+        next_integration.write_text("completed")
+        next_journal.with_name("T2_two.confirmed.json").write_text(json.dumps({
+            "schema": 1, "task": "T2_two", "owner": "second", "commit": commit,
+            "phase": "complete", "journal_sha256": hashlib.sha256(next_journal.read_bytes()).hexdigest(),
+            "integration_sha256": hashlib.sha256(next_integration.read_bytes()).hexdigest(),
+            "archive_device": next_archive.stat().st_dev, "archive_inode": next_archive.stat().st_ino}))
+        self.cli("complete", "--hub", self.hub, "--task", "T2_two", "--owner", "second", "--commit", commit)
+
+    def test_completion_serializes_lock_release_with_hook(self):
+        self.start("T1_one")
+        for resource in ("task-T1_one", "integration"):
+            self.cli("lock", "--hub", self.hub, "--resource", resource, "--owner", "first")
+        commit = self.git("rev-parse", "HEAD")
+        archive = self.hub / ".wf/archive/T1_one"
+        archive.mkdir(parents=True)
+        journal = self.hub / ".wf/closeout/T1_one.md"
+        journal.parent.mkdir(parents=True)
+        journal.write_text("completed")
+        integration = self.hub / ".wf/integrations/T1_one.md"
+        integration.parent.mkdir(parents=True)
+        integration.write_text("completed")
+        journal.with_name("T1_one.confirmed.json").write_text(json.dumps({
+            "schema": 1, "task": "T1_one", "owner": "first", "commit": commit,
+            "phase": "complete", "journal_sha256": hashlib.sha256(journal.read_bytes()).hexdigest(),
+            "integration_sha256": hashlib.sha256(integration.read_bytes()).hexdigest(),
+            "archive_device": archive.stat().st_dev, "archive_inode": archive.stat().st_ino}))
+        hook = self.hub / "scripts/wf-codegraph.py"
+        hook.parent.mkdir()
+        hook.write_text("import pathlib, time\np=pathlib.Path('.')\n(p/'started').touch()\n"
+                        "while not (p/'continue').exists(): time.sleep(.01)\n")
+        command = [sys.executable, str(SCRIPT), "complete", "--hub", str(self.hub),
+                   "--task", "T1_one", "--owner", "first", "--commit", commit]
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            deadline = time.monotonic() + 10
+            while not (self.hub / "started").exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertTrue((self.hub / "started").exists())
+            competitor = subprocess.Popen([sys.executable, str(SCRIPT), "unlock", "--hub", str(self.hub),
+                                           "--resource", "integration", "--owner", "first"],
+                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            time.sleep(.1)
+            self.assertIsNone(competitor.poll())
+            (self.hub / "continue").touch()
+            self.assertEqual(process.wait(timeout=10), 0)
+            self.assertEqual(competitor.wait(timeout=10), 2)
+        finally:
+            (self.hub / "continue").touch()
+            process.communicate(timeout=10)
+            if 'competitor' in locals():
+                competitor.communicate(timeout=10)
 
     def test_malformed_registry_and_tampered_binding_fail_closed(self):
         self.start("T1_one")

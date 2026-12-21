@@ -48,8 +48,11 @@ temporary index.
 1. Resolve task identity and its registry binding BEFORE requiring Open state
    or active artifacts. Resolve numeric IDs uniquely across canonical Open AND
    Done rows, never by directory search. Check only its exact integration and
-   closeout journal paths. A proved completed transaction takes the read-only
-   no-op path; an unfinished one takes recovery even if the row is already Done
+   closeout journal paths. A proved completed transaction with the registry's
+   completion receipt takes the read-only no-op path. A historical completed closeout with
+   no receipt and no remaining original ownership is also a read-only no-op.
+   If its original locks remain, resume step 14 under that ownership, including
+   after `finish`; an unfinished transaction takes recovery even if the row is already Done
    or active artifacts have moved. A Done row without proof blocks; never infer
    success. For a NEW transaction only, require Open/in-progress, matching
    task-worktree/target, non-empty active artifacts, `ready-to-integrate` and
@@ -260,9 +263,13 @@ hub branch. Use the recorded target for finish, submit, and issue reconciliation
     ancestry, selected row Done, active artifact absence, exact archive presence
     and final report identity all agree. A journaled row transition published
     by step 11 does not by itself constitute successful closeout.
-14. Call helper `finish` with the result commit and owning task token to record
-    closed lifecycle; retain the task branch/worktree. Release owned locks after
-    completed closeout. Report target, commit, checks, archive and retained paths.
+14. After check confirms the exact completed closeout, write its confirmation
+    under `archive-contract.md`, then call `wf_workspace.py complete --hub HUB
+    --task KEY --owner TOKEN --commit FULL_SHA`. This records closed lifecycle,
+    runs the optional project CodeGraph hook and releases both owned locks.
+    Resume the same command after interruption; never create another commit.
+    Retain the task branch/worktree. Report target, commit, checks, hook warnings,
+    archive and retained paths.
     No push or PR. A no-op invocation on proved completed integration validates
     its exact record and returns without creating another commit or reading
     unrelated archives.
@@ -303,5 +310,5 @@ or test engine. Never treat helper success as evidence of semantic verification.
 Use snapshot/compare from `../_shared/evidence-contract.md` for source and
 combined-context evidence. Record new pending-operation JSON in the exact
 existing journal before mutation; use check-state before recovery. The helper
-never publishes, reconciles or closes a task. Existing historical journals
+does not replace integration's semantic checks. Existing historical journals
 retain guarded recovery without automatic conversion.

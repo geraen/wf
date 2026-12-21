@@ -118,6 +118,28 @@ required coverage. No existing archived history is rewritten or cleaned.
 
 ## Interrupted closeout recovery
 
+After check and integration have verified both completed journals, exact task,
+owner, integrated commit and archive identity, write `.wf/closeout/<directory-key>.confirmed.json`
+exclusively or atomically replace only the identical task's verified receipt.
+The JSON object has exactly `schema: 1`, `task`, `owner`, `commit`, `phase:
+"complete"`, `journal_sha256` (the SHA-256 of the exact completed `.md`
+journal), `integration_sha256` (SHA-256 of the exact completed integration
+journal), and `archive_device` and `archive_inode` from the archived directory's
+`stat`. Reject symlinks and unknown or conflicting existing receipts. Do not
+create this confirmation for an unverified or unfinished journal. On recovery
+of an old `finish`, verify the same completed journal and archive before making
+the receipt; do not reconstruct missing evidence. The helper checks this
+receipt against the current journal, directory and invocation identity, but
+check remains responsible for the semantic verification it attests.
+
+The completion helper invokes `python3 scripts/wf-codegraph.py FULL_SHA` in
+the hub only when that regular file exists, after `finish` and before releasing
+integration. The hook should be safe to repeat after interruption. Its output,
+nonzero exit or execution failure is reported as a warning; locks are released
+after the attempt. Projects without the hook have no additional action. The
+helper atomically records completion and releases both owned locks; subsequent
+identical calls are no-ops and never release a later invocation's locks.
+
 Before any cleanup or backlog/directory mutation, `$wf check` writes a durable,
 task-specific `.wf/closeout/<directory-key>.md` journal. Validate the directory
 key as a single safe path component and require the resolved journal path to stay
