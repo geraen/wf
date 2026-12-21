@@ -202,7 +202,6 @@ The router also archives completed v1 history without rewriting it. Migrate an
 active v1 feature with `$wf migrate <slug>` after confirmation.
 
 `$wf-run` remains a deprecated compatibility spelling of `$wf run`.
-For existing projects, follow [the artifact migration guide](MIGRATION.md).
 
 Run `python3 scripts/validate_wf.py .` after editing the package.
 
