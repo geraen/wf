@@ -3,6 +3,7 @@
 from __future__ import annotations
 import argparse
 from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 from http.client import HTTPException
@@ -105,7 +106,10 @@ class GitHubAPI:
             if not self.token:
                 env={k:v for k,v in os.environ.items() if not k.startswith('GIT_')}
                 result=subprocess.run(['git','credential','fill'],input='protocol=https\nhost=github.com\n\n',text=True,capture_output=True,env={**env,'GIT_TERMINAL_PROMPT':'0'},timeout=20)
-                require(result.returncode==0,'no existing GitHub credentials; configure authentication explicitly')
+                if result.returncode:
+                    if 'failed to get: -50' in result.stderr:
+                        raise Blocked('Git credential helper could not access macOS Keychain (error -50); check sandbox permissions or use an authorized environment')
+                    raise Blocked('Git credential lookup failed; check the configured helper and its access permissions')
                 self.token=dict(line.split('=',1) for line in result.stdout.splitlines() if '=' in line).get('password')
             require(self.token,'no GitHub token available')
         req=urllib.request.Request('https://api.github.com'+path,method=method,data=None if data is None else json.dumps(data).encode(),headers={'Authorization':'Bearer '+self.token,'Accept':'application/vnd.github+json','Content-Type':'application/json','User-Agent':'WF-tracker'})
@@ -202,7 +206,10 @@ class Tracker:
     def list(self):
         if self.backend=='local':
             return parse_backlog(self.view.read_text() if self.view.exists() else '')
-        return [normalized(v,generation=self.generation(v['number'])) for v in self.all_issues() if 'wf' in label_names(v)]
+        issues=[v for v in self.all_issues() if 'wf' in label_names(v)]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            generations=pool.map(self.generation,(v['number'] for v in issues))
+            return [normalized(v,generation=g) for v,g in zip(issues,generations)]
 
     def get(self,number,raw=False):
         require(type(number) is int and number>0,'invalid issue number')

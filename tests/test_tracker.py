@@ -101,6 +101,26 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(len(self.t.list()),101)
         self.assertFalse((self.root/'.git/wf-tracker').exists())
 
+    def test_list_fetches_generations_concurrently_and_preserves_order(self):
+        from threading import Barrier
+        self.create('first')
+        self.create('second')
+        barrier = Barrier(2, timeout=3)
+        def generation(number):
+            barrier.wait()
+            return number * 10
+        with patch.object(self.t, 'generation', side_effect=generation):
+            result = self.t.list()
+        self.assertEqual([(v['number'], v['generation']) for v in result], [(1, 10), (2, 20)])
+
+    def test_credential_helper_failure_does_not_expose_stderr(self):
+        result = subprocess.CompletedProcess([], 128, '', 'failed to get: -50\nsecret-value')
+        with patch.dict(os.environ, {}, clear=True), patch.object(tracker.subprocess, 'run', return_value=result):
+            with self.assertRaises(tracker.Blocked) as error:
+                tracker.GitHubAPI().request('GET', '/repos/owner/repo/issues')
+        self.assertIn('Keychain', str(error.exception))
+        self.assertNotIn('secret-value', str(error.exception))
+
     def test_uncertain_create_recovers_without_duplicate(self):
         self.api.created_then_timeout=True
         with self.assertRaises(tracker.Blocked): self.create()
