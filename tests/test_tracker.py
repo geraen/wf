@@ -437,6 +437,42 @@ class TrackerTests(unittest.TestCase):
         self.t.adopt(1,issue['fingerprint'],{'slug':'manual','depends':[]})
         self.assertEqual(len(tracker.META.findall(self.api.issues[0]['body'])),1)
 
+    def test_adoption_preserves_exact_body_and_rejects_stale_or_conflicting_metadata(self):
+        original='Description  \n\n'
+        self.api.issues.append({'number':1,'title':'Manual task','body':original,'state':'open','state_reason':None,'labels':[{'name':'personal'}]})
+        raw=self.t.get(1,raw=True)
+        self.api.issues[0]['title']='Changed'
+        with self.assertRaises(tracker.Blocked): self.t.adopt(1,raw['fingerprint'],{'slug':'manual','depends':[]})
+        self.assertEqual(self.api.issues[0]['body'],original)
+        raw=self.t.get(1,raw=True)
+        issue=self.t.adopt(1,raw['fingerprint'],{'slug':'changed','depends':[]})
+        self.assertTrue(issue['body'].startswith(original+'\n\n```wf-task'))
+        with self.assertRaises(tracker.Blocked): self.t.adopt(1,issue['fingerprint'],{'slug':'other','depends':[]})
+
+    def test_incomplete_metadata_blocks_adoption(self):
+        self.api.issues.append({'number':1,'title':'Task','body':'Text\n```wf-task\n{', 'state':'open','state_reason':None,'labels':[]})
+        with self.assertRaises(tracker.Blocked): self.t.get(1,raw=True)
+        self.assertEqual(self.api.mutations,[])
+
+    def test_native_blockers_are_paginated_and_cross_repository_blocks(self):
+        issue=lambda n: {'number':n,'repository_url':'https://api.github.com/repos/owner/repo'}
+        with patch.object(self.t,'request',side_effect=[list(map(issue,range(1,101))),[issue(101)]]) as request:
+            self.assertEqual(len(self.t.blockers(200)),101)
+            self.assertEqual(request.call_count,2)
+        with patch.object(self.t,'request',return_value=[{'number':1,'repository_url':'https://api.github.com/repos/other/repo'}]):
+            with self.assertRaises(tracker.Blocked): self.t.blockers(200)
+
+    def test_adoption_detects_concurrent_change_after_write(self):
+        self.api.issues.append({'number':1,'title':'Task','body':'Text','state':'open','state_reason':None,'labels':[]})
+        raw=self.t.get(1,raw=True)
+        request=self.api.request
+        def mutate(method,path,data=None):
+            result=request(method,path,data)
+            if method=='PATCH': self.api.issues[0]['title']='Concurrent edit'
+            return result
+        with patch.object(self.api,'request',side_effect=mutate):
+            with self.assertRaises(tracker.Blocked): self.t.adopt(1,raw['fingerprint'],{'slug':'task','depends':[]})
+
     def legacy_backlog(self):
         (self.root/'docs').mkdir()
         p=self.root/'docs/BACKLOG.md'

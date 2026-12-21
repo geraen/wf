@@ -69,10 +69,14 @@ route to backlog, without adding another top-level command.
 
 ## Start a GitHub issue
 
-1. Resolve the hub and bound repository, then read Issue N via the tracker.
-   Require an open non-PR issue with valid metadata; inspect its title/body and
-   expected fingerprint. An imported issue needs an explicit scoped metadata
-   update before work. Never select by an old backlog number accidentally.
+1. Resolve the hub and bound repository, then read Issue N via tracker `get
+   --raw`. Require an open non-PR issue and inspect its title, body and
+   fingerprint. Never select by an old backlog number accidentally.
+   When a top-level explicit `$wf run #N` selects an issue without `wf-task`,
+   perform the automatic adoption procedure in the tracker contract, then
+   continue using the returned fresh fingerprint. This permission does not
+   extend to `$wf #N`, implicit execution, list or status. Those paths stop on
+   missing metadata and never adopt. Malformed or conflicting metadata blocks.
 2. Validate current issue/legacy dependencies, cycles, scope and safe slug.
    Read only the exact linked Wayfinder and its indexed decisions, applying the
    complete-index, association, hash and drift checks below. The index uses new

@@ -29,6 +29,8 @@ Use `../scripts/wf_tracker.py --project ROOT COMMAND`; see its `--help` for
 arguments. `detect`, `list`, and `get` are read-only; `refresh` writes only the
 hub overview. `create`, `adopt`, `update`, `start`, `pause`, `awaiting-push`, `complete`, `reconcile`, and
 `migrate` are authorized task operations, not permission to push code.
+`blockers --number N` is a read-only, paginated lookup of native blockers;
+cross-repository or unidentified blockers stop rather than becoming local IDs.
 The local backend retains the existing guarded Markdown writer and row format.
 Its list/get interface reads the same task source. `prepare-stage` validates and
 prepares an exact stage change for that writer and leaves the file untouched.
@@ -56,9 +58,30 @@ adds the overlay only to the owned run before `implement`. An explicit resume
 calls `start` with the same `--task KEY` after all normal resume checks and removes
 the overlay. Both operations preserve requirements, unrelated labels and Issue
 fingerprints. A paused Issue continues blocking its dependents while it is open.
-When importing an existing user Issue, use `get --raw` and then `adopt` with
-its expected fingerprint and metadata file. Preserve its human text and labels;
-never adopt arbitrary issues during list/status.
+For a top-level explicit `$wf run #N` only, an open unmanaged issue is already
+authorized for adoption. Read it with `get --raw`; inspect its entire title and
+body, as well as `blockers --number N`. Derive a safe
+lowercase ASCII hyphenated `slug` from the title (transliterate where needed).
+Set `depends` to the unambiguous explicit blockers, using `issue:N` only for
+issues in the bound repository and `legacy:N` only when expressly identified
+as legacy. Ordinary mentions, related issues, parent/child associations and
+references in examples are not dependencies. If no blockers are stated or
+linked, use `[]`. Do not infer dependencies from topic or order. If a relation,
+its direction, repository, identity, or conflicting metadata is ambiguous, or
+native blockers cannot be inspected reliably, stop before writing and report
+the ambiguity. Never replace or repair a malformed or existing metadata block.
+
+Write only the derived metadata to a temporary file and invoke `adopt` with the
+raw fingerprint. It preserves human text and labels, verifies the write and
+returns a fresh issue. On a stale fingerprint, unknown write outcome or failed
+post-write check, stop and reconcile the issue; never blindly retry or roll
+back another writer. Read `blockers` again after adoption and stop if the set
+changed; native blocker changes are not covered by the issue fingerprint.
+On each later explicit run, read native blockers again and stop if any is absent
+from existing metadata. Valid existing metadata follows the normal start path
+without another adoption. Then apply all normal dependency, scope,
+Wayfinder and ownership gates. List and status remain read-only and never adopt.
+Other imports still require an explicit scoped metadata update.
 
 Resolve a safe slug before workspace creation. New keys are `T<N>_<slug>`;
 reopened issues need a fresh unique run key and fresh evidence, preserving the

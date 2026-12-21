@@ -57,7 +57,8 @@ def task_body(description, metadata):
 
 def metadata(body):
     blocks = META.findall(body or '')
-    require(len(blocks)==1, 'expected exactly one wf-task metadata block')
+    openings = re.findall(r'^\s*```\s*wf-task\b', body or '', re.M | re.I)
+    require(len(blocks)==1 and len(openings)==1, 'expected exactly one wf-task metadata block')
     value = json.loads(blocks[0])
     require(isinstance(value,dict), 'invalid task metadata')
     require(isinstance(value.get('depends', []),list), 'dependencies must be a list')
@@ -71,6 +72,9 @@ def metadata(body):
 def issue_with_metadata(issue, allow_unmanaged=False):
     require('pull_request' not in issue,'pull request is not a task')
     result=dict(issue)
+    if allow_unmanaged and not META.search(issue.get('body') or ''):
+        require(not re.search(r'^\s*```\s*wf-task\b', issue.get('body') or '', re.M | re.I),
+                'invalid or incomplete wf-task metadata')
     result['metadata']=None if allow_unmanaged and not META.search(issue.get('body') or '') else metadata(issue.get('body',''))
     return result
 
@@ -208,6 +212,21 @@ class Tracker:
             raise Blocked('local task not found')
         return normalized(self.request('GET',f'/issues/{number}'),allow_unmanaged=raw,generation=self.generation(number))
 
+    def blockers(self,number):
+        require(self.backend=='github' and type(number) is int and number>0,'GitHub issue required')
+        result=[]
+        for page in range(1,10001):
+            batch=self.request('GET',f'/issues/{number}/dependencies/blocked_by?per_page=100&page={page}')
+            require(isinstance(batch,list),'invalid issue dependencies response')
+            for item in batch:
+                require(isinstance(item,dict) and type(item.get('number')) is int and item['number']>0 and 'pull_request' not in item,'invalid blocking issue')
+                require((item.get('repository_url') or '').lower()==('https://api.github.com/repos/'+self.repository).lower(),'cross-repository or unidentified blocker')
+                result.append('issue:'+str(item['number']))
+            if len(batch)<100:
+                require(len(result)==len(set(result)),'duplicate blockers')
+                return sorted(result)
+        raise Blocked('issue dependencies pagination exceeded safety limit')
+
     def generation(self,number):
         reopened=[]
         for page in range(1,10001):
@@ -306,16 +325,20 @@ class Tracker:
             self.owned(number)
             issue=self.get(number,raw=True)
             require(issue['fingerprint']==expected,'task changed; reread before adoption')
+            require(issue['state']=='open','only an open issue can be adopted')
             if issue['metadata'] is None:
-                body=task_body(issue.get('body') or '',meta)
+                original=issue.get('body') or ''
+                body=original+'\n\n```wf-task\n'+json.dumps(meta,ensure_ascii=False,indent=2)+'\n```\n'
                 metadata(body)
                 self.request('PATCH',f'/issues/{number}',{'body':body})
                 current=self.get(number)
-                require(current['body']==body and current['title']==issue['title'],'task changed during adoption')
+                require(current['body']==body and current['title']==issue['title'] and current['state']==issue['state'] and current['state_reason']==issue['state_reason'] and current['generation']==issue['generation'],'task changed during adoption')
             else:
                 require(issue['metadata']==meta,'already managed task has different metadata')
             self.labels(number,add=['wf'])
-            return self.get(number)
+            result=self.get(number)
+            require(result['fingerprint']==(current if issue['metadata'] is None else issue)['fingerprint'] and label_names(issue)<=label_names(result) and 'wf' in label_names(result),'task or labels changed during adoption')
+            return result
 
     def update(self,number,expected,title=None,body=None):
         with self.guard():
@@ -814,7 +837,7 @@ def parser():
     batch.add_argument('--number', type=int)
     batch.add_argument('--expected')
     for name in ('detect','list','refresh','migrate'):commands.add_parser(name)
-    for name in ('get','create','adopt','update','start','pause','prepare-stage','awaiting-push','complete'):
+    for name in ('get','blockers','create','adopt','update','start','pause','prepare-stage','awaiting-push','complete'):
         c=commands.add_parser(name)
         if name=='create':c.add_argument('--title',required=True);c.add_argument('--body-file',required=True);c.add_argument('--operation',required=True)
         else:c.add_argument('--number',type=int,required=True)
@@ -835,6 +858,7 @@ def main():
         if args.command=='detect':result={'backend':t.backend,'repository':t.repository,'project':str(t.project),'migration_required':t.migration_required}
         elif args.command in ('list','refresh','migrate'):result=getattr(t,args.command)()
         elif args.command=='get':result=t.get(args.number,args.raw)
+        elif args.command=='blockers':result=t.blockers(args.number)
         elif args.command=='adopt':result=t.adopt(args.number,args.expected,json.loads(workspace.safe_path(args.metadata_file).read_text()))
         elif args.command=='create':result=t.create(args.title,workspace.safe_path(args.body_file).read_text(),args.operation)
         elif args.command=='update':result=t.update(args.number,args.expected,args.title,workspace.safe_path(args.body_file).read_text() if args.body_file else None)
