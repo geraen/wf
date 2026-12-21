@@ -35,6 +35,8 @@ inputs. These scenarios are acceptance cases, not a claim of automated coverage.
 | Capacity unknown | No dispatch; run sequentially and label review fallback |
 | Capacity exhausted or rejected by runtime | No busy retry or quality-cycle increment; undispatched work runs sequentially or hands off without an occupied worker |
 | Authorized run needs dependencies in a clean worker or combined checkout | Check paths, install the existing locked dependencies locally, and continue through verification without a consent prompt |
+| Prototype checks passed, but the locked dev tool for verification is absent in a fresh verification or combined checkout | Treat the missing executable as local dependency setup. Install from the unchanged lock in that checkout and run the checks without asking again or copying packages from the prototype |
+| Required checker is unavailable and not provided by the locked dependencies | Report the missing tool and proposed install command. Do not install it separately without approval |
 | Locked installation would require new resolution, a lockfile change, or a global package | Preserve the declared dependency state and ask before taking that action |
 | Read-only status command encounters a checkout without packages | Read status without installing dependencies |
 | Verification worker invokes nested simplify/fix | Same worker performs bounded nested work, no spawn |

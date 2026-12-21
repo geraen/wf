@@ -35,8 +35,9 @@ runs the installed `../scripts/wf_workspace.py` helper with
 `dependencies --project <actual-command-directory>` and gates the command on
 its success, for example with `&&`. Apply this in every phase and delegated
 worker, using the directory in which the command will actually run.
-Include this gate in every worker handoff that can install dependencies or run
-tests.
+Include the command directory, this gate and the inherited authorization for
+locked dependency setup in every worker handoff that can install dependencies
+or run tests.
 The read-only helper checks the root and nested workspace packages for
 `node_modules`, `node_modules/.bin` and `node_modules/.pnpm`. Paths may be
 absent in a clean checkout. If a path resolves outside the checkout or cannot

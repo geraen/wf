@@ -93,8 +93,12 @@ to match a bug. Keep detailed behavior in one owner and link from other document
 For non-trivial behavior, record the highest public seam in `TASKS.md`, then
 use `wf-tdd`: one failing behavior test, minimum code, targeted check. Do not
 write implementation-coupled tests. Update `TASKS.md` and `STATUS.md`; update
-other docs only when their stated contract changed. Dependency changes require
-confirmation.
+other docs only when their stated contract changed.
+
+For dependency setup and changes, follow `../_shared/consent-policy.md`. Install
+the project's existing locked dependencies in the current task checkout without
+asking. Ask before changing declared dependencies, resolved versions or the
+lockfile unless that change is already authorized.
 
 ## Accepted prototypes
 
