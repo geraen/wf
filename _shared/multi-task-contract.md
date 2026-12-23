@@ -70,6 +70,21 @@ the setting with `git config --local --unset wf.worktreeRoot` to restore the
 default for future starts. Existing tasks resume at their saved paths after
 either change. The hub, registry and locks stay in place.
 
+### Auxiliary workspaces and scratch
+
+Do not create an implementation, integration, or release worktree/clone in an
+OS temporary directory if it can carry the only copy of edits, a local commit,
+or a journaled candidate needed after interruption. Keep it under the task's
+persistent workspace area and record its exact path in the owning task or
+operation. This includes detached checkouts made directly with Git, not only
+registered task worktrees. If the persistent root is unavailable, stop before
+creating the checkout; do not fall back to `/tmp`, `/private/tmp`, or `TMPDIR`.
+
+OS temporary space is only for reproducible, invocation-local scratch. Its
+creator owns cleanup at exit, including ordinary failure. Never infer a
+worktree is disposable from its path or age. Do not delete task worktrees as
+part of scratch cleanup or force-remove a checkout that may carry unique work.
+
 ### Explicit integration target for isolated tasks
 
 The registry's target is the default. An isolated GitHub or standalone task may

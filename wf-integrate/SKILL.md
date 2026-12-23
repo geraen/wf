@@ -173,9 +173,12 @@ hub branch. Use the recorded target for finish, submit, and issue reconciliation
    edits in candidate paths, unproven untracked inputs and scope expansion.
    Exclude task-worktree backlog and operational artifacts. Use the existing
    security policy before reading/materializing any source.
-6. Create a uniquely named detached integration worktree at the recorded target
-   HEAD. This is a local preparation workspace, not another independent task.
-   Materialize ONLY the recorded task code delta there. A changed target is
+6. Apply [auxiliary workspace placement](../_shared/multi-task-contract.md#auxiliary-workspaces-and-scratch).
+   Use `<parent-of-registered-task-worktree>/.wf-candidates/<directory-key>/<transaction-id>`
+   for the detached integration worktree at the recorded target HEAD. Claim
+   ownership before creating it; require an unused path and never fall back to
+   an OS temporary directory. This is a local preparation workspace, not
+   another independent task. Materialize ONLY the recorded task code delta there. A changed target is
    permitted as input, but a three-way application must prove exact base and
    resulting paths; never blindly copy whole task files over newer target work.
    Any conflict stops this task and preserves both workspaces. Record candidate
@@ -268,8 +271,14 @@ hub branch. Use the recorded target for finish, submit, and issue reconciliation
     --task KEY --owner TOKEN --commit FULL_SHA`. This records closed lifecycle,
     runs the optional project CodeGraph hook and releases both owned locks.
     Resume the same command after interruption; never create another commit.
-    Retain the task branch/worktree. Report target, commit, checks, hook warnings,
-    archive and retained paths.
+    Retain the task branch/worktree. After proved completion, dispose only of
+    the exact integration candidate created by this transaction, and only if
+    inactive, its contents are proved published or reproducible, and ordinary
+    `git worktree remove` accepts it without force. Use the journaled result
+    commit and candidate evidence after squash; ancestry of the detached HEAD
+    proves only the base. Otherwise retain it and report the reason. A
+    historical journal path is not migrated or swept.
+    Report target, commit, checks, hook warnings, archive and retained paths.
     No push or PR. A no-op invocation on proved completed integration validates
     its exact record and returns without creating another commit or reading
     unrelated archives.
