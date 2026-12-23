@@ -58,6 +58,8 @@ publication authorization may continue to submit; run itself grants no push.
 
 1. Read the current `STATUS.md` and `TASKS.md`, select one safe next action,
    and run the mapped phase skill before acting.
+   For Codex, execute the lifecycle's usage-entry helper as the phase entry, and
+   its exit and collection actions at each terminal outcome, including retries.
 2. After each phase/task, record evidence and reread STATUS.md/TASKS.md. Apply
    `../_shared/consent-policy.md#ui-approval` before starting or resuming UI
    implementation, including newly discovered UI effects.

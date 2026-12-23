@@ -91,6 +91,17 @@ blockers and the existing retry count in STATUS.md; reread STATUS.md/TASKS.md
 after each phase or vertical task. Do not recreate accepted project context or
 decisions.
 
+## Codex usage accounting
+
+After the exact task/artifact binding and ownership are proved, use the
+[usage adapter](usage-contract.md) as the phase/attempt entry and exit action
+for Codex runs. The coordinator records boundaries through the helper, not
+handwritten token estimates or transcript excerpts. Close/collect the measured
+phase before switching to another phase or moving its artifact. Workers don't
+append to a coordinator's marker file; their confirmed child session metadata
+supplies the agent breakdown. Missing or ambiguous runtime telemetry is
+explicitly incomplete and does not relax any quality gate.
+
 ## Task pause
 
 An explicit `$wf backlog pause #N` is available for a started, open tracked run

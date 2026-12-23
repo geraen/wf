@@ -14,6 +14,9 @@ not evidence that closeout succeeded; verify its transaction and invariants.
 
 
 Archive completed feature history without keeping it in the active scan path.
+Preserve any `usage-boundaries.jsonl` and `token-usage.jsonl` in the moved
+run as permanent accounting evidence; explicit reports read only that exact
+artifact. See [usage contract](usage-contract.md).
 The archive is local completed history and is not intended for Git submission.
 Repository `.gitignore` rules take priority over WF artifact-staging instructions.
 Never use `git add -f` to include ignored archives. Preserve local archive files;

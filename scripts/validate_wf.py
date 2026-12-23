@@ -73,12 +73,13 @@ def validate(root):
                      "parallel-policy", "multi-task-contract", "current-checkout", "agent-budget", "phase-lifecycle",
                      "evidence-contract", "test-seam-contract", "review-continuation", "review-shadow", "security",
                      "git-policy", "path-contract", "backlog-format", "context-boundary-contract",
-                     "tracker-adapter-contract", "review-baseline", "decisions-protocol", "patch-learning-contract"):
+                     "tracker-adapter-contract", "usage-contract", "review-baseline", "decisions-protocol", "patch-learning-contract"):
         text("_shared/" + resource + ".md")
     for resource in ("scripts/wf_evidence.py", "scripts/wf_review_shadow.py", "tests/test_review_shadow.py",
                      "scripts/wf_workspace.py", "tests/test_evidence.py",
                      "tests/test_workspace.py", "tests/test_validator.py",
-                     "scripts/wf_tracker.py", "tests/test_tracker.py"):
+                     "scripts/wf_tracker.py", "tests/test_tracker.py",
+                     "scripts/wf_usage.py", "tests/test_usage.py"):
         source = text(resource)
         if source:
             try:

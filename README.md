@@ -203,6 +203,20 @@ active v1 feature with `$wf migrate <slug>` after confirmation.
 
 `$wf-run` remains a deprecated compatibility spelling of `$wf run`.
 
+## Codex token accounting
+
+The local [usage adapter](_shared/usage-contract.md) records per-stage/attempt
+and per-thread confirmed counters, including linked subagents. It does not
+store prompt/response text or change model settings. A report for an explicitly
+selected active or archived artifact is read-only:
+
+```sh
+python3 scripts/wf_usage.py report --artifact /absolute/path/to/run-artifact
+```
+
+Unknown or partial attribution remains visible; do not convert tokens into
+subscription cost without separate evidence.
+
 Run `python3 scripts/validate_wf.py .` after editing the package.
 
 ## Level-one simplification
