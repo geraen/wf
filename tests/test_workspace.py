@@ -87,6 +87,132 @@ class WorkspaceTests(unittest.TestCase):
                          self.hub.parent / "next" / "T3_three" / self.hub.name)
         self.assertEqual(self.start_current()["worktree"], str(self.hub))
 
+    def closed_squash(self, task="L_retire", integrate=True):
+        record = self.start(task)
+        source = Path(record["worktree"])
+        (source / "shared.txt").write_text("task change\n")
+        self.git("add", "shared.txt", cwd=source)
+        self.git("commit", "-m", "source", cwd=source)
+        source_head = self.git("rev-parse", "HEAD", cwd=source)
+        (self.hub / "unrelated.txt").write_text("target change\n")
+        self.git("add", "unrelated.txt")
+        self.git("commit", "-m", "target advance")
+        if integrate:
+            self.git("cherry-pick", "--no-commit", source_head)
+            self.git("commit", "-m", "squashed result")
+        result = self.git("rev-parse", "HEAD")
+        self.cli("lock", "--hub", self.hub, "--resource", "task-" + task, "--owner", "owner")
+        (self.hub / ".wf/archive" / task).mkdir(parents=True)
+        self.cli("finish", "--hub", self.hub, "--task", task, "--owner", "owner", "--commit", result)
+        self.cli("unlock", "--hub", self.hub, "--resource", "task-" + task, "--owner", "owner")
+        return source, source_head, result
+
+    def retire(self, task="L_retire", *args, ok=True):
+        return self.cli("retire", "--hub", self.hub, "--task", task, *args, ok=ok)
+
+    def test_retire_squashed_task_preserves_history_and_active_binding(self):
+        source, head, result = self.closed_squash()
+        active = self.start("L_active")
+        registry = self.hub / ".git/wf/state.json"
+        before = registry.read_bytes()
+        (self.hub / "later.txt").write_text("later change\n")
+        self.git("add", "later.txt")
+        self.git("commit", "-m", "later integration")
+        checked = self.retire("L_retire", "--check")
+        self.assertEqual(checked["result_commit"], result)
+        self.assertEqual(registry.read_bytes(), before)
+        self.assertTrue(source.exists())
+        retired = self.retire()
+        self.assertEqual(retired["retirement"]["phase"], "retired")
+        self.assertFalse(source.exists())
+        self.assertEqual(self.git("rev-parse", "wf/L_retire"), head)
+        self.assertTrue((self.hub / ".wf/archive/L_retire").is_dir())
+        all_tasks = self.cli("status", "--project", self.hub, "--all")
+        self.assertEqual(all_tasks["errors"], {})
+        self.assertEqual(all_tasks["tasks"]["L_active"], active)
+        self.assertEqual(all_tasks["tasks"]["L_retire"]["result_commit"], result)
+        self.assertEqual(self.retire(), retired)
+        self.assertIn("already closed", self.cli("start", "--hub", self.hub,
+                         "--target", "develop", "--task", "L_retire", ok=False))
+
+    def test_retire_blocks_open_owned_dirty_and_unknown_files(self):
+        active = self.start("L_open")
+        self.assertIn("closed", self.retire("L_open", ok=False))
+        self.assertTrue(Path(active["worktree"]).exists())
+        source, _, _ = self.closed_squash()
+        self.cli("lock", "--hub", self.hub, "--resource", "task-L_retire", "--owner", "other")
+        self.assertIn("owned", self.retire(ok=False))
+        self.cli("unlock", "--hub", self.hub, "--resource", "task-L_retire", "--owner", "other")
+        (source / "shared.txt").write_text("unpublished edit\n")
+        self.assertIn("clean", self.retire(ok=False))
+        self.assertEqual((source / "shared.txt").read_text(), "unpublished edit\n")
+        self.git("restore", "shared.txt", cwd=source)
+        (source / "unique.txt").write_text("unknown\n")
+        self.assertIn("clean", self.retire(ok=False))
+        self.assertTrue((source / "unique.txt").exists())
+        (source / "unique.txt").unlink()
+        (self.hub / ".git/info/exclude").write_text("unique.txt\n")
+        (source / "unique.txt").write_text("ignored but unknown\n")
+        self.assertIn("clean", self.retire(ok=False))
+        self.assertTrue(source.exists())
+
+    def test_retire_rejects_closed_but_unintegrated_source(self):
+        source, _, _ = self.closed_squash(integrate=False)
+        self.assertIn("integrat", self.retire(ok=False))
+        self.assertTrue(source.exists())
+        self.assertNotIn("retirement", self.cli("status", "--project", self.hub, "--task", "L_retire"))
+
+    def test_retire_rejects_current_missing_archive_and_locked_worktree(self):
+        self.start_current()
+        self.assertIn("closed isolated", self.retire("L_edit", ok=False))
+        self.current("release")
+        source, _, _ = self.closed_squash()
+        archive = self.hub / ".wf/archive/L_retire"
+        archive.rmdir()
+        self.assertIn("archive", self.retire(ok=False))
+        archive.mkdir()
+        self.git("worktree", "lock", source)
+        self.assertIn("locked", self.retire(ok=False))
+        self.git("worktree", "unlock", source)
+        self.assertTrue(source.exists())
+
+    def test_retire_rejects_changed_prepared_source_and_reappearing_path(self):
+        source, head, result = self.closed_squash()
+        registry = self.hub / ".git/wf/state.json"
+        state = json.loads(registry.read_text())
+        state["tasks"]["L_retire"]["retirement"] = {
+            "phase": "prepared", "source_commit": head, "result_commit": result}
+        registry.write_text(json.dumps(state))
+        self.git("commit", "--allow-empty", "-m", "different source commit", cwd=source)
+        self.assertIn("source changed", self.retire(ok=False))
+        self.git("reset", "--hard", head, cwd=source)
+        self.retire()
+        source.mkdir()
+        (source / "user.txt").write_text("keep\n")
+        self.assertIn("L_retire", self.cli("status", "--project", self.hub, "--all")["errors"])
+        self.assertIn("reappeared", self.retire(ok=False))
+        self.assertEqual((source / "user.txt").read_text(), "keep\n")
+
+    def test_retire_missing_worktree_is_not_silently_accepted(self):
+        source, _, _ = self.closed_squash()
+        self.git("worktree", "remove", source)
+        self.assertIn("L_retire", self.cli("status", "--project", self.hub, "--all")["errors"])
+        self.retire(ok=False)
+        self.assertIn("L_retire", self.cli("status", "--project", self.hub, "--all")["errors"])
+
+    def test_retire_resumes_exact_prepared_record_after_git_removal(self):
+        source, head, result = self.closed_squash()
+        registry = self.hub / ".git/wf/state.json"
+        state = json.loads(registry.read_text())
+        state["tasks"]["L_retire"]["retirement"] = {
+            "phase": "prepared", "source_commit": head, "result_commit": result}
+        registry.write_text(json.dumps(state))
+        self.git("worktree", "remove", source)
+        self.assertIn("L_retire", self.cli("status", "--project", self.hub, "--all")["errors"])
+        retired = self.retire()
+        self.assertEqual(retired["retirement"]["phase"], "retired")
+        self.assertEqual(self.cli("status", "--project", self.hub, "--all")["errors"], {})
+
     def test_external_worktree_rejects_unsafe_or_occupied_destination(self):
         registry = self.hub / ".git/wf/state.json"
         before = registry.read_bytes()

@@ -268,7 +268,8 @@ hub branch. Use the recorded target for finish, submit, and issue reconciliation
     --task KEY --owner TOKEN --commit FULL_SHA`. This records closed lifecycle,
     runs the optional project CodeGraph hook and releases both owned locks.
     Resume the same command after interruption; never create another commit.
-    Retain the task branch/worktree. Report target, commit, checks, hook warnings,
+    Retain the task branch/worktree unless explicitly retired under
+    [the closed-worktree retirement contract](../_shared/multi-task-contract.md#retirement-of-a-closed-isolated-worktree). Report target, commit, checks, hook warnings,
     archive and retained paths.
     No push or PR. A no-op invocation on proved completed integration validates
     its exact record and returns without creating another commit or reading
