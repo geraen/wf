@@ -52,3 +52,15 @@ placeholder with the accepted slices in `TASKS.md` and records the outcome in
 After valid tasks are recorded, set next action `$wf implement <slug>` under
 the lifecycle table. Preserve blockers. Verification requires completion of
 unfinished blocked work.
+
+## Wide shared-contract changes
+
+If a broad shared-contract change needs compatible intermediate slices, introduce
+the new contract alongside the old, migrate consumers in real dependency order
+with checks, and remove the old contract only when its removal is authorized
+and remaining uses are excluded by evidence. Keep intentional compatibility
+(such as stable redirects) when required. If no safe independently green slices
+exist, keep the dependent work in the approved isolated integration target and
+require its final combined checks before publication; intermediate results are
+not release-ready. For a small or safely atomic refactor, keep the simpler
+existing path instead of manufacturing adapters or extra slices.

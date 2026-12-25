@@ -57,6 +57,8 @@ separately deliverable outcomes or meaningful dependencies; keep one item when
 the work belongs together. Avoid artificial splits and duplicate items. Record
 scope, exclusions, and real dependencies for each item; use existing backlog
 items where appropriate and do not invent dependencies just to order work.
+For a broad shared-contract migration apply the conditional
+[planning rule](../wf-plan/SKILL.md#wide-shared-contract-changes) when splitting work.
 
 Before any completion or backlog writes, compare the intended mapped outcome
 with the approved origin scope. If it materially changes the scope or its match
