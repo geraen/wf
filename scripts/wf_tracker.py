@@ -203,10 +203,18 @@ class Tracker:
             if len(batch)<100:return values
         raise Blocked('issue pagination exceeded safety limit')
 
-    def list(self):
+    def list(self, *, overview=False):
         if self.backend=='local':
             return parse_backlog(self.view.read_text() if self.view.exists() else '')
         issues=[v for v in self.all_issues() if 'wf' in label_names(v)]
+        if overview:
+            # Display only: deliberately omit generation/fingerprint. A mutation
+            # must obtain the selected issue through get() and its fresh history.
+            results = [issue_with_metadata(v) for v in issues]
+            for result in results:
+                result.pop('generation', None)
+                result.pop('fingerprint', None)
+            return results
         with ThreadPoolExecutor(max_workers=8) as pool:
             generations=pool.map(self.generation,(v['number'] for v in issues))
             return [normalized(v,generation=g) for v,g in zip(issues,generations)]
@@ -843,7 +851,10 @@ def parser():
     batch.add_argument('--target', required=True)
     batch.add_argument('--number', type=int)
     batch.add_argument('--expected')
-    for name in ('detect','list','refresh','migrate'):commands.add_parser(name)
+    for name in ('detect','refresh','migrate'):commands.add_parser(name)
+    listing = commands.add_parser('list')
+    listing.add_argument('--overview', action='store_true',
+                         help='read-only display without issue generation or fingerprint')
     for name in ('get','blockers','create','adopt','update','start','pause','prepare-stage','awaiting-push','complete'):
         c=commands.add_parser(name)
         if name=='create':c.add_argument('--title',required=True);c.add_argument('--body-file',required=True);c.add_argument('--operation',required=True)
@@ -863,7 +874,8 @@ def main():
     try:
         t=Tracker(args.project,args.repository)
         if args.command=='detect':result={'backend':t.backend,'repository':t.repository,'project':str(t.project),'migration_required':t.migration_required}
-        elif args.command in ('list','refresh','migrate'):result=getattr(t,args.command)()
+        elif args.command=='list':result=t.list(overview=args.overview)
+        elif args.command in ('refresh','migrate'):result=getattr(t,args.command)()
         elif args.command=='get':result=t.get(args.number,args.raw)
         elif args.command=='blockers':result=t.blockers(args.number)
         elif args.command=='adopt':result=t.adopt(args.number,args.expected,json.loads(workspace.safe_path(args.metadata_file).read_text()))

@@ -97,8 +97,10 @@ route to backlog, without adding another top-level command.
    Unknown write outcomes are reconciled through the tracker journal, never
    solved by starting another issue/workspace. Existing safety gates still apply.
 
-For GitHub status use read-only tracker list and exact registered bindings;
-report issue publication pending separately from locally closed task runs.
+For GitHub status use read-only tracker `list --overview` and exact registered
+bindings. For each registered run whose current Issue association is reported,
+fetch that exact Issue with `get` and prove the generation; if unavailable,
+report it unverified. Report publication pending separately from locally closed runs.
 Never read archived history just to build this overview.
 For both trackers show an open paused task as «На паузе» with `$wf #N` as
 the next command, including in status for a legacy local run.

@@ -113,6 +113,53 @@ class TrackerTests(unittest.TestCase):
             result = self.t.list()
         self.assertEqual([(v['number'], v['generation']) for v in result], [(1, 10), (2, 20)])
 
+    def test_overview_is_paginated_without_generation_or_fingerprints(self):
+        body = tracker.task_body('Requirements', {'slug': 'task', 'depends': []})
+        self.api.issues = [
+            dict(number=i, title=f'Task {i}', body=body, labels=['wf'],
+                 state='closed' if i == 109 else 'open',
+                 state_reason='completed' if i == 109 else None)
+            for i in range(1, 110)
+        ]
+        self.api.issues[1]['labels'].append(tracker.PAUSED)
+        self.api.issues[2]['labels'].append(tracker.AWAITING_PUSH)
+        self.api.events[2] = [{'event': 'reopened', 'id': 42}]
+        self.api.issues.append(dict(number=999, pull_request={}, labels=['wf']))
+        with patch.object(self.api, 'request', wraps=self.api.request) as request:
+            overview = self.t.list(overview=True)
+        self.assertEqual(request.call_count, 2)
+        self.assertTrue(all('/issues?' in c.args[1] for c in request.call_args_list))
+        self.assertEqual(len(overview), 109)
+        self.assertEqual(overview[1]['labels'], ['wf', tracker.PAUSED])
+        self.assertEqual(overview[2]['labels'], ['wf', tracker.AWAITING_PUSH])
+        self.assertEqual(overview[-1]['state_reason'], 'completed')
+        self.assertTrue(all('fingerprint' not in v and 'generation' not in v for v in overview))
+        self.assertFalse((self.root/'.git/wf-tracker').exists())
+        self.assertEqual(self.api.mutations, [])
+        full = self.t.get(2)
+        self.assertEqual(full['generation'], 42)
+        self.assertTrue(full['fingerprint'])
+        with self.assertRaises(tracker.Blocked):
+            self.t.start(2, overview[1].get('fingerprint'))
+        self.assertEqual(self.api.mutations, [])
+
+    def test_overview_fails_closed_on_malformed_metadata_or_failed_listing(self):
+        self.api.issues.append(dict(number=1, title='Task', body='bad', labels=['wf'],
+                                    state='open'))
+        with self.assertRaises(tracker.Blocked):
+            self.t.list(overview=True)
+        self.api.fail = True
+        with self.assertRaises(tracker.Blocked):
+            self.t.list(overview=True)
+        self.assertEqual(self.api.mutations, [])
+
+    def test_overview_cli_option_is_explicit_and_local_list_unchanged(self):
+        self.assertTrue(tracker.parser().parse_args(['--project', str(self.root), 'list', '--overview']).overview)
+        self.assertFalse(tracker.parser().parse_args(['--project', str(self.root), 'list']).overview)
+        self.git('remote', 'remove', 'origin')
+        local = tracker.Tracker(self.root, api=self.api)
+        self.assertEqual(local.list(overview=True), local.list())
+
     def test_credential_helper_failure_does_not_expose_stderr(self):
         result = subprocess.CompletedProcess([], 128, '', 'failed to get: -50\nsecret-value')
         with patch.dict(os.environ, {}, clear=True), patch.object(tracker.subprocess, 'run', return_value=result):

@@ -27,7 +27,10 @@ remain required for both backends.
 
 Use `../scripts/wf_tracker.py --project ROOT COMMAND`; see its `--help` for
 arguments. `detect`, `list`, and `get` are read-only; `refresh` writes only the
-hub overview. `create`, `adopt`, `update`, `start`, `pause`, `awaiting-push`, `complete`, `reconcile`, and
+hub overview. Use `list --overview` for display/duplicate discovery: it omits
+GitHub generation and fingerprint, never authorizes a mutation or resume.
+For exact selected-Issue identity and freshness use `get` with event history.
+Plain `list` retains its full generation/fingerprint interface. `create`, `adopt`, `update`, `start`, `pause`, `awaiting-push`, `complete`, `reconcile`, and
 `migrate` are authorized task operations, not permission to push code.
 `blockers --number N` is a read-only, paginated lookup of native blockers;
 cross-repository or unidentified blockers stop rather than becoming local IDs.
@@ -128,8 +131,8 @@ rolling back another writer's work. Do not claim cross-machine atomicity.
 priorities, dependencies, phase and last successful refresh time. It starts
 with `<!-- wf-github-overview: 1 -->`; never edit its generated rows by hand.
 Task mutations refresh it after the canonical operation. `$wf backlog refresh`
-refreshes changes made through GitHub. Plain status/backlog listing reads live
-issues without writing the overview or creating control files. Existing cached
+refreshes changes made through GitHub. Plain status/backlog listing uses
+`list --overview` without writing the overview or creating control files. Existing cached
 content may be read offline and must be identified as a dated snapshot; it is
 never used to authorize task work without GitHub.
 The overview shows `paused` in the State cell of a paused Issue.
