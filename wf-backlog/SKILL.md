@@ -9,8 +9,9 @@ Enter through `../_shared/phase-lifecycle.md` in each new context.
 Read `../_shared/tracker-adapter-contract.md`, `../_shared/backlog-format.md`
 and `../_shared/consent-policy.md`.
 
-Resolve the backend first. `$wf backlog` lists live tasks without writes and
-shows «На паузе» with `$wf #N` for paused rows or Issues.
+Resolve the backend first. `$wf backlog` uses tracker `list --overview` to list
+live tasks without writes and shows «На паузе» with `$wf #N` for paused rows or
+Issues. For mutations or exact run identity use a fresh `get`, not the overview.
 `$wf backlog refresh` explicitly refreshes the GitHub overview;
 `$wf backlog migrate` performs only the user-approved migration after source
 snapshot, active-task and duplicate checks. This is separate from v1 artifact
