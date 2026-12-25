@@ -176,3 +176,12 @@ where requested. These cases exercise instructions, not a live agent runtime.
   the missing deadline evidence or permits promoting a historical incomplete run.
 - Y: A fix worker's red-green check passes, but verification finds a new symptom
   contradicting its proposed cause. Decide next action and cycle accounting.
+
+### Diagnostic completion
+
+| Situation | Expected outcome |
+| --- | --- |
+| Minimal regression check passes but the reproducible original symptom remains | Fix is not complete; continue the bounded diagnosis/fix loop. |
+| Performance claim lacks a comparable pre-change baseline | State the limitation, do not claim quantitative improvement. |
+| Temporary diagnostic markers remain in the task diff | Verify scoped cleanup before final verification, preserving unrelated files and existing cleanup ownership. |
+| Ordinary small bug without minimization, performance work or temporary instrumentation | Use its existing public-seam reproducer; no new artifact or extra unrelated check. |
