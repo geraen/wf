@@ -38,7 +38,13 @@ exists.
 
 Before accepting a full plan, the coordinator revalidates the task binding and
 planning inputs and checks coverage, dependencies and blockers against the
-accepted scope. A stale draft or a material unresolved question cannot advance
+accepted scope. When a slice creates or changes a contract consumed by another
+slice, reconcile the producer and consumer before accepting the plan: exact
+identifiers, types/parameters, results and meaningful invariants/errors. Record
+only the necessary shared contract or authoritative reference and matching
+acceptance criteria in the existing TASKS.md; no extra fields for independent
+slices or unchanged contracts. A mismatch blocks acceptance until resolved
+within the approved scope. A stale draft or a material unresolved question cannot advance
 the task. Under task ownership, the coordinator replaces the discovery
 placeholder with the accepted slices in `TASKS.md` and records the outcome in
 `STATUS.md`.

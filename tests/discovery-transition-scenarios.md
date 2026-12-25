@@ -14,3 +14,5 @@ These scenarios guide instruction-following review; the validator does not execu
 | Nonstandard directory key | Preserve directory; carry explicit key through Done, submit and PR without archive scans. |
 | Research is requested by discovery | Return evidence and uncertainty to discovery, which records next action; no public research command. |
 | Worker unavailable or delegation prohibited | Implementation and discussion proceed sequentially with explicit single-agent label and unchanged consent gates. |
+| Dependent slices: producer CLI accepts `--stage`, consumer plan uses `--phase` | Align actual interface and consumer acceptance criterion before accepting the full plan; do not start source edits with a known mismatch. |
+| Independent slices or unchanged shared contract | Use ordinary planning; no additional contract fields, document or blocker. |
