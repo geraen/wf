@@ -18,3 +18,5 @@ permissions and scope checks pass.
 | Partially staged task path or unsafe index reconciliation | Stop before commit when detectable; never push if reconciliation fails. |
 | Merged PR with proven WF-created temporary branch and atomic matching-SHA delete | Cleanup may proceed subject to the existing protection checks. |
 | Old PR, unknown provenance, fork, changed SHA, or no atomic conditional deletion | Keep the branch and report the reason. |
+| External GraphQL boundary mock invents a successful empty result for an actual error response | Check the protocol/endpoint contract independently, model relevant error semantics, and distinguish an unverified guess from proven integration. |
+| Pure behavior test with no external interface | Retain the existing public-seam red/green check; no external evidence or network call needed. |
