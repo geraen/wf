@@ -85,6 +85,27 @@ creator owns cleanup at exit, including ordinary failure. Never infer a
 worktree is disposable from its path or age. Do not delete task worktrees as
 part of scratch cleanup or force-remove a checkout that may carry unique work.
 
+### Retirement of a closed isolated worktree
+
+With explicit authorization for the exact closed task, run from the hub
+`wf_workspace.py retire --hub HUB --task KEY --check` first; then omit `--check`
+to retire it. The helper requires the retained archive, exact closed result
+reachable from its recorded target, an unlocked/unowned/unqueued workspace and
+a clean checkout including ignored/untracked files and index flags. It proves
+source ancestry or exact replay onto the recorded squash result's parent.
+A mismatch, unsupported case, uncommitted edit or unknown file means preserve
+the checkout; never force, reset or blindly clean it. The operator must confirm
+no external process is using it. A checked result is not deletion authorization.
+
+Retirement records the source/result commits before ordinary Git removal.
+The existing closed lifecycle, original binding, task branch, archive and
+history are retained. A retired path is expected to be absent; a reappearing
+path or missing unretired worktree is an error. If interrupted after recording
+the prepared receipt, retry the exact command; it rechecks existing checkout
+evidence or reconciles confirmed Git removal. Do not edit the registry manually.
+Status stays read-only and never performs cleanup. This is a separate operation,
+not implicit permission to delete worktrees on successful integration.
+
 ### Explicit integration target for isolated tasks
 
 The registry's target is the default. An isolated GitHub or standalone task may

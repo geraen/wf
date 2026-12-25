@@ -215,7 +215,16 @@ def isolated_worktree(root, task, external_root):
     return destination
 
 
-def validate_binding(root, task, record, target):
+def worktree_entries(hub):
+    return [entry.split("\0") for entry in
+            git(hub, "worktree", "list", "--porcelain", "-z").split("\0\0") if entry]
+
+
+def registered_path(hub, path):
+    return any(entry[0] == f"worktree {path}" for entry in worktree_entries(hub))
+
+
+def validate_binding(root, task, record, target, *, allow_pending=False):
     key(task)
     if not isinstance(record, dict):
         raise Blocked("invalid task binding")
@@ -248,6 +257,26 @@ def validate_binding(root, task, record, target):
         raise Blocked("task worktree does not match registry location")
     if record.get("state") != "active":
         raise Blocked("interrupted task start; preserve partial state and inspect before recovery")
+    retirement = record.get("retirement")
+    if retirement is not None:
+        if (current or record.get("lifecycle") != "closed"
+                or not isinstance(retirement, dict)
+                or set(retirement) != {"phase", "source_commit", "result_commit"}
+                or retirement["phase"] not in ("prepared", "retired")
+                or retirement["result_commit"] != record.get("result_commit")
+                or any(not isinstance(retirement[field], str)
+                       or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", retirement[field])
+                       for field in ("source_commit", "result_commit"))):
+            raise Blocked("invalid retirement receipt")
+        absent = not expected.exists() and not registered_path(root.parent.parent, expected)
+        if retirement["phase"] == "retired":
+            if not absent:
+                raise Blocked("retired worktree path or Git registration reappeared; preserve it")
+            return record
+        if absent:
+            if allow_pending:
+                return record
+            raise Blocked("retirement interrupted; rerun retire for this exact task")
     actual, actual_root = control(expected)
     if actual != expected or actual_root != root:
         raise Blocked("worktree repository identity changed")
@@ -967,6 +996,103 @@ def complete(args):
     return {"task": task, "commit": args.commit, "released": True}
 
 
+def prove_retirement(hub, record, source):
+    result = record["result_commit"]
+    if not isinstance(result, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", result):
+        raise Blocked("retirement requires the exact recorded integration commit")
+    git(hub, "merge-base", "--is-ancestor", result, f"refs/heads/{record['target']}")
+    head = git(source, "rev-parse", "HEAD")
+    if git(source, "status", "--porcelain=v1", "-z", "--untracked-files=all",
+           "--ignored=matching", "--ignore-submodules=none"):
+        raise Blocked("retirement requires a clean worktree, including ignored/untracked files")
+    if any(line and line[0] != "H" for line in git(source, "ls-files", "-v", "-z").split("\0")):
+        raise Blocked("unsupported index flags; preserve worktree")
+    if any(line.startswith("160000 ") for line in git(source, "ls-files", "--stage", "-z").split("\0")):
+        raise Blocked("submodule worktree requires separate cleanup")
+    for marker in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer"):
+        if (source / git(source, "rev-parse", "--git-path", marker)).exists():
+            raise Blocked("unfinished Git operation; preserve worktree")
+    for entry in worktree_entries(hub):
+        path = Path(entry[0].removeprefix("worktree "))
+        if path == source and any(line.startswith("locked") for line in entry[1:]):
+            raise Blocked("locked worktree; preserve it")
+        if path != source and path.is_relative_to(source):
+            raise Blocked("nested registered worktree; preserve it")
+    git(hub, "merge-base", "--is-ancestor", record["base"], head)
+    # Ordinary merge/fast-forward: source commit is reachable in recorded result.
+    # Squash: prove that replaying the complete source diff on the recorded
+    # result's parent reconstructs its exact tree, not today's moving target.
+    try:
+        git(hub, "merge-base", "--is-ancestor", head, result)
+    except Blocked:
+        parents = git(hub, "rev-list", "--parents", "-n", "1", result).split()
+        if len(parents) != 2:
+            raise Blocked("cannot prove source integration into the recorded result")
+        parent = parents[1]
+        git(hub, "merge-base", "--is-ancestor", record["base"], parent)
+        with tempfile.TemporaryDirectory(prefix="wf-retire-") as folder:
+            patch = Path(folder) / "source.patch"
+            index = Path(folder) / "index"
+            git(hub, "diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv",
+                f"--output={patch}", record["base"], head, "--")
+            git(hub, "read-tree", parent, index=index)
+            if patch.stat().st_size:
+                try:
+                    git(hub, "apply", "--cached", "--3way", str(patch), index=index)
+                except Blocked as error:
+                    raise Blocked("cannot prove source integration: patch replay failed") from error
+            if git(hub, "write-tree", index=index) != git(hub, "rev-parse", f"{result}^{{tree}}"):
+                raise Blocked("cannot prove source integration: replay differs from result tree")
+    return {"phase": "prepared", "source_commit": head, "result_commit": result}
+
+
+def retire(args):
+    hub, root = control(args.hub)
+    task = key(args.task)
+    with guard(root):
+        state = load(root)
+        require_hub(hub, state)
+        record = validate_binding(root, task, state["tasks"][task], state["target"], allow_pending=True)
+        if record.get("location") == "current" or record.get("lifecycle") != "closed":
+            raise Blocked("retire requires a closed isolated task")
+        if ("task-" + task in state["owners"] or "integration" in state["owners"]
+                or any(entry["task"] == task for entry in live_queue(validate_queue(state), time.time()))):
+            raise Blocked("task or integration is owned or queued; preserve worktree")
+        archive = safe_path(hub / ".wf/archive" / task)
+        if not archive.is_dir():
+            raise Blocked("retained task archive is missing")
+        source = Path(record["worktree"])
+        receipt = record.get("retirement")
+        if receipt and receipt["phase"] == "retired":
+            return record
+        result = record.get("result_commit", "")
+        if not isinstance(result, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", result):
+            raise Blocked("retirement requires the exact recorded integration commit")
+        git(hub, "merge-base", "--is-ancestor", result, f"refs/heads/{record['target']}")
+        if not source.exists():
+            # Only the durable, pre-removal proof can reconcile an interruption
+            # after ordinary Git removal. Unknown missing paths remain errors.
+            if not receipt or registered_path(hub, source):
+                raise Blocked("worktree missing without prepared retirement proof")
+        else:
+            proof = prove_retirement(hub, record, source)
+            if receipt and receipt != proof:
+                raise Blocked("source changed since prepared retirement; preserve it")
+            receipt = proof
+        if args.check:
+            return {**receipt, "worktree": str(source), "eligible": True}
+        if source.exists():
+            record["retirement"] = receipt
+            save(root, state)
+            # No force, no branch deletion, no restore/clean of user files.
+            git(hub, "worktree", "remove", str(source))
+        if source.exists() or registered_path(hub, source):
+            raise Blocked("worktree removal incomplete; retain retirement receipt")
+        record["retirement"] = {**receipt, "phase": "retired"}
+        save(root, state)
+        return record
+
+
 def parser():
     result = argparse.ArgumentParser(description=__doc__)
     commands = result.add_subparsers(dest="command", required=True)
@@ -1002,6 +1128,10 @@ def parser():
     selection = command.add_mutually_exclusive_group()
     selection.add_argument("--task")
     selection.add_argument("--all", action="store_true")
+    command = commands.add_parser("retire")
+    command.add_argument("--hub", required=True)
+    command.add_argument("--task", required=True)
+    command.add_argument("--check", action="store_true")
     for name in ("finish", "complete"):
         command = commands.add_parser(name)
         command.add_argument("--hub", required=True)
