@@ -41,6 +41,115 @@ class EvidenceTests(unittest.TestCase):
     def snapshot(self, root=None):
         return self.cli("snapshot", "--root", root or self.root, "--scope", self.scope)
 
+    def wayfinder_fixture(self):
+        folder = self.root / ".wf/wayfinders/seo"
+        (folder / "decisions").mkdir(parents=True)
+        for name in ("001-a.md", "002-b.md", "003-c.md"):
+            (folder / "decisions" / name).write_text(name + "\n")
+        map_ = folder / "MAP.md"
+        map_.write_text("""# Map
+
+## Decision index
+
+### Decision → Issues
+
+- [decisions/001-a.md](decisions/001-a.md) — accepted → #1
+- [decisions/002-b.md](decisions/002-b.md) — accepted → all
+- [decisions/003-c.md](decisions/003-c.md) — accepted → none (outside scope)
+
+### Issue → Decisions
+
+| Issue | Задача | Решения | Следующий шаг |
+|---|---|---|---|
+| #1 | S1 | `decisions/001-a.md`, `decisions/002-b.md` | `$wf #1` |
+| #2 | S2 | `decisions/002-b.md` | `$wf #2` |
+""")
+        return map_
+
+    def wayfinder(self, map_, *extra, code=0, backend="github"):
+        return self.cli("wayfinder-check", "--root", self.root,
+                        "--map", map_.relative_to(self.root), "--backend", backend,
+                        *extra, code=code)
+
+    def test_wayfinder_checks_complete_index_and_exact_selected_hashes(self):
+        map_ = self.wayfinder_fixture()
+        results = self.wayfinder(map_, "--task", "issue:1")
+        self.assertEqual(results["status"], "valid")
+        self.assertEqual((results["record_count"], results["item_count"], results["association_count"]),
+                         (3, 2, 3))
+        self.assertEqual(set(results["decisions"]), {"decisions/001-a.md", "decisions/002-b.md"})
+        self.assertEqual(results["map_sha256"], hashlib.sha256(map_.read_bytes()).hexdigest())
+        for path, sha in results["decisions"].items():
+            self.assertEqual(sha, hashlib.sha256((map_.parent / path).read_bytes()).hexdigest())
+        self.assertEqual(len(self.wayfinder(map_)["decisions"]), 3)
+        self.assertEqual(self.wayfinder(map_, "--task", "issue:999", code=2)["status"], "blocked")
+        self.assertEqual(self.wayfinder(map_, "--task", "legacy:1", code=2)["status"], "blocked")
+        self.assertEqual(self.wayfinder(map_, backend="local", code=2)["status"], "unsupported")
+
+    def test_wayfinder_rejects_omission_conflict_duplicate_and_missing_record(self):
+        map_ = self.wayfinder_fixture()
+        original = map_.read_text()
+        changes = [
+            original.replace("- [decisions/003-c.md](decisions/003-c.md) — accepted → none (outside scope)\n", ""),
+            original.replace("`decisions/001-a.md`, `decisions/002-b.md`", "`decisions/002-b.md`"),
+            original.replace("→ #1", "→ #1, #1"),
+            original.replace("| #2 |", "| #1 |"),
+            original.replace("`decisions/001-a.md`,", "`../outside.md`,"),
+            original.replace("## Decision index", "## No index"),
+            original.replace("→ #1", "→ none"),
+            original.replace("→ #1", "→ #999"),
+        ]
+        for content in changes:
+            with self.subTest(content=content):
+                map_.write_text(content)
+                self.assertEqual(self.wayfinder(map_, code=2)["status"], "blocked")
+        map_.write_text(original)
+        (map_.parent / "decisions/003-c.md").unlink()
+        self.assertEqual(self.wayfinder(map_, code=2)["status"], "blocked")
+
+    def test_wayfinder_checks_path_safety_and_unrecognized_layout(self):
+        map_ = self.wayfinder_fixture()
+        outside = self.directory / "secret"
+        outside.write_text("must not be read")
+        decision = map_.parent / "decisions/001-a.md"
+        decision.unlink()
+        decision.symlink_to(outside)
+        self.assertEqual(self.wayfinder(map_, code=2)["status"], "blocked")
+        decision.unlink()
+        decision.write_text("record")
+        original = map_.read_text()
+        map_.write_text(original.replace("### Decision → Issues", "### Custom layout"))
+        self.assertEqual(self.wayfinder(map_, code=2)["status"], "unsupported")
+        map_.write_text(original.replace("| Issue | Задача | Решения | Следующий шаг |",
+                                         "| Issue | Task | Decisions | Next |"))
+        self.assertEqual(self.wayfinder(map_, code=2)["status"], "unsupported")
+        map_.write_text(original.replace(" — accepted → ", " — accepted -> "))
+        self.assertEqual(self.wayfinder(map_, code=2)["status"], "unsupported")
+        map_.write_text(original)
+        (map_.parent / "decisions/004.md").write_text("ambiguous numbered file")
+        self.assertEqual(self.wayfinder(map_, code=2)["status"], "blocked")
+        self.cli("wayfinder-check", "--root", self.root, "--map", "../MAP.md",
+                 "--backend", "github", code=2)
+        link = self.root / ".wf/wayfinders/linked"
+        link.symlink_to(map_.parent, target_is_directory=True)
+        self.cli("wayfinder-check", "--root", self.root,
+                 "--map", ".wf/wayfinders/linked/MAP.md", "--backend", "github", code=2)
+
+    def test_wayfinder_saved_handoff_drift_and_membership(self):
+        map_ = self.wayfinder_fixture()
+        results = self.wayfinder(map_, "--task", "issue:2")
+        saved = ["--task", "issue:2", "--expected-map", results["map_sha256"]]
+        self.assertEqual(self.wayfinder(map_, *saved, code=2)["status"], "blocked")
+        for path, sha in results["decisions"].items():
+            saved.extend(["--expected-decision", path+"="+sha])
+        self.assertEqual(self.wayfinder(map_, *saved)["status"], "valid")
+        decision = map_.parent / "decisions/002-b.md"
+        decision.write_text("changed")
+        self.assertIn("decision SHA-256 changed", self.wayfinder(map_, *saved, code=2)["reason"])
+        decision.write_text("002-b.md\n")
+        map_.write_text(map_.read_text()+"\n")
+        self.assertIn("map SHA-256 changed", self.wayfinder(map_, *saved, code=2)["reason"])
+
     def test_binary_content_and_cross_root_identity(self):
         first = self.snapshot()
         other = self.directory / "other"

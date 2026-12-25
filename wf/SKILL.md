@@ -159,8 +159,12 @@ For `$wf #<id>`:
 4. If `Context` names a Wayfinder map, before any reads validate the path as
    `.wf/wayfinders/<slug>/MAP.md` inside the project: reject absolute paths,
    `..`, symlinks and symlink ancestors for the map, index records and their
-   directory. Then before any writes read that exact map
-   and validate its `Decision index` and explicit association for this item
+   directory. For a GitHub map use `wayfinder-check` under
+   [Wayfinder index and hashes](../_shared/evidence-contract.md#wayfinder-index-and-hashes)
+   before source reads/writes, passing the exact Issue and saved hashes on resume.
+   A valid result covers the mechanical index/path/hash checks below; unsupported
+   layouts use the full original manual checks, while blocked results stop.
+   Read that exact map before any writes and validate its `Decision index` and explicit association for this item
    under `../wf-wayfinder/SKILL.md`; compare its entire index against the actual
    numbered records on every start and resume, and stop on any omission or
    mismatch. Inspect only this exact map and its `decisions/`, never other maps. Read the indexed decision records needed for this item.

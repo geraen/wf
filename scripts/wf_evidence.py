@@ -303,6 +303,137 @@ def check_state(journal, task, owner, roots):
             "mismatches": [list(k) for k in before if actual_before[k] != before[k] and actual_before[k] != after[k]]}
 
 
+
+# The established GitHub Wayfinder index has two explicit tables of edges.
+# Older/custom Markdown layouts remain subject to the original manual checks.
+class UnsupportedWayfinder(Blocked):
+    pass
+
+
+def wayfinder_records(root, map_path):
+    relative(map_path)
+    parts = PurePosixPath(map_path).parts
+    require(len(parts) == 4 and parts[:2] == (".wf", "wayfinders")
+            and parts[3] == "MAP.md" and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", parts[2]),
+            "expected exact Wayfinder map path")
+    path = control_path(Path(root) / map_path)
+    require(path.is_file(), "missing regular Wayfinder MAP.md")
+    directory = control_path(path.parent / "decisions")
+    # No unrelated maps are read. Reject unsafe numbered records before opening.
+    records = {}
+    if directory.exists():
+        require(directory.is_dir(), "invalid Wayfinder decisions directory")
+        for item in sorted(directory.iterdir()):
+            if not re.match(r"^[0-9]", item.name):
+                continue
+            require(re.fullmatch(r"[0-9]+[-_][A-Za-z0-9][A-Za-z0-9_.-]*\.md", item.name),
+                    "ambiguous numbered Wayfinder record")
+            item = control_path(item)
+            require(item.is_file(), "missing regular Wayfinder decision record")
+            records["decisions/" + item.name] = item
+    raw = path.read_bytes()
+    return raw, records
+
+
+def parse_wayfinder_github_index(text, paths):
+    indexes = list(re.finditer(r"^## Decision index[ \t]*$", text, re.M))
+    require(len(indexes) == 1, "missing or duplicate Wayfinder Decision index")
+    section = re.split(r"^## [^\n]+$", text[indexes[0].end():], maxsplit=1, flags=re.M)[0]
+    headings = re.findall(r"^### (.+)$", section, re.M)
+    if headings != ["Decision → Issues", "Issue → Decisions"]:
+        raise UnsupportedWayfinder("unsupported index layout; run existing full manual checks")
+    early, left, right = re.split(r"^### (?:Decision → Issues|Issue → Decisions)\s*$",
+                                  section, flags=re.M)
+    require(not early.strip(), "unparsed content before Decision → Issues")
+    decision_to_items = {}
+    lines = list(filter(str.strip, left.splitlines()))
+    if lines == ["—"] and not paths:
+        lines = []
+    for line in lines:
+        match = re.fullmatch(r"- \[([^\]]+)\]\(([^)]+)\)\s+—\s+.+\s+→\s+(.+)", line)
+        if match is None:
+            raise UnsupportedWayfinder("unsupported Decision → Issues row syntax; run full manual checks")
+        label, path, association = match.groups()
+        relative(path)
+        require(label == path and path in paths and path not in decision_to_items,
+                "unknown, unsafe or duplicate indexed decision: " + path)
+        if association == "all":
+            decision_to_items[path] = None
+        elif re.fullmatch(r"none\s*(?:\(.+\)|[·—:]\s*\S.+)", association):
+            decision_to_items[path] = set()
+        else:
+            ids = association.split(", ")
+            require(all(re.fullmatch(r"#[1-9][0-9]*", i) for i in ids)
+                    and len(set(ids)) == len(ids), "invalid or duplicate Issue association")
+            decision_to_items[path] = {"issue:" + i[1:] for i in ids}
+    require(set(decision_to_items) == set(paths), "decision index does not match numbered records")
+    rows = [line.strip() for line in right.splitlines() if line.strip()]
+    require(len(rows) >= 2 and all(v.startswith("|") and v.endswith("|") for v in rows),
+            "missing Issue → Decisions table")
+    cells = [[v.strip() for v in row[1:-1].split("|")] for row in rows]
+    if cells[0] != ["Issue", "Задача", "Решения", "Следующий шаг"]:
+        raise UnsupportedWayfinder("unsupported Issue → Decisions table header; run full manual checks")
+    require(len(cells[1]) == 4 and all(re.fullmatch(r"[-:]+", v) for v in cells[1]),
+            "invalid Issue → Decisions table separator")
+    item_to_decisions = {}
+    for row in cells[2:]:
+        require(len(row) == 4 and re.fullmatch(r"#[1-9][0-9]*", row[0]),
+                "invalid Issue → Decisions row")
+        item = "issue:" + row[0][1:]
+        require(item not in item_to_decisions, "duplicate Issue association: " + item)
+        values = row[2].split(", ") if row[2] != "none" else []
+        require(all(re.fullmatch(r"`[^`]+`", value) for value in values),
+                "invalid Issue decision paths")
+        selected = [value[1:-1] for value in values]
+        for value in selected:
+            relative(value)
+        require(len(set(selected)) == len(selected) and set(selected) <= set(paths),
+                "unknown or duplicate Issue decision path")
+        item_to_decisions[item] = set(selected)
+    for path, items in decision_to_items.items():
+        expected = set(item_to_decisions) if items is None else items
+        observed = {item for item, selected in item_to_decisions.items() if path in selected}
+        require(expected == observed, "conflicting bidirectional association: " + path)
+    return item_to_decisions
+
+
+def wayfinder_check(root, map_path, backend, task=None, expected_map=None, expected_decisions=()):
+    require(backend in ("github", "local"), "unknown Wayfinder backend")
+    raw, records = wayfinder_records(root, map_path)
+    if backend != "github":
+        raise UnsupportedWayfinder("local/legacy index requires existing full manual checks")
+    index = parse_wayfinder_github_index(raw.decode("utf-8"), set(records))
+    if task is not None:
+        require(re.fullmatch(r"issue:[1-9][0-9]*", task) and task in index,
+                "missing or invalid exact Issue association")
+    selected = index[task] if task is not None else set(records)
+    hashes = {}
+    for name, path in records.items():
+        # Check readability of all indexed records; hash only selected inputs.
+        with path.open("rb") as source:
+            if name in selected:
+                hashes[name] = hashlib.sha256(source.read()).hexdigest()
+            else:
+                source.read(1)
+    map_hash = hashlib.sha256(raw).hexdigest()
+    if expected_map is not None or expected_decisions:
+        require(expected_map is not None and re.fullmatch(r"[0-9a-f]{64}", expected_map),
+                "missing or malformed saved map SHA-256")
+        expected = {}
+        for value in expected_decisions:
+            path, sep, digest_ = value.partition("=")
+            require(sep and path not in expected and re.fullmatch(r"[0-9a-f]{64}", digest_),
+                    "malformed or duplicate saved decision SHA-256")
+            expected[path] = digest_
+        require(set(expected) == set(hashes), "saved decision path membership differs")
+        require(expected_map == map_hash, "Wayfinder map SHA-256 changed")
+        require(expected == hashes, "Wayfinder decision SHA-256 changed: " +
+                ", ".join(sorted(name for name in hashes if expected[name] != hashes[name])))
+    return {"schema": 1, "status": "valid", "backend": backend, "map": map_path,
+            "map_sha256": map_hash, "task": task, "record_count": len(records),
+            "item_count": len(index), "association_count": sum(map(len, index.values())),
+            "decisions": hashes}
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -312,6 +443,13 @@ def main():
         command.add_argument("--scope", required=True)
         if name == "compare":
             command.add_argument("--snapshot", required=True)
+    command = commands.add_parser("wayfinder-check")
+    command.add_argument("--root", required=True)
+    command.add_argument("--map", required=True)
+    command.add_argument("--backend", choices=("github", "local"), required=True)
+    command.add_argument("--task")
+    command.add_argument("--expected-map")
+    command.add_argument("--expected-decision", action="append", default=[])
     command = commands.add_parser("check-state")
     for name in ("journal", "task", "owner", "roots"):
         command.add_argument("--" + name, required=True)
@@ -319,12 +457,18 @@ def main():
     try:
         if args.command == "check-state":
             result = check_state(read_json(args.journal), args.task, args.owner, read_json(args.roots))
+        elif args.command == "wayfinder-check":
+            result = wayfinder_check(args.root, args.map, args.backend, args.task,
+                                     args.expected_map, args.expected_decision)
         else:
             result = snapshot(args.root, read_json(args.scope))
             if args.command == "compare":
                 result = compare(read_json(args.snapshot), result)
         print(json.dumps(result, sort_keys=True, ensure_ascii=True, indent=2))
         return 2 if result.get("status") in ("changed", "conflict") else 0
+    except UnsupportedWayfinder as error:
+        print(json.dumps({"schema": 1, "status": "unsupported", "reason": str(error)}))
+        return 2
     except (Blocked, OSError, ValueError, TypeError, KeyError) as error:
         print(json.dumps({"schema": 1, "status": "blocked", "reason": str(error)}))
         return 2
