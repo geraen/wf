@@ -84,6 +84,11 @@ it `none` with an explanation; use `all` only when it applies to every item.
 In the same index add an item-to-decisions list for every item ID, containing
 its applicable record paths or `none`; the two lists must agree. This explicit
 empty value prevents an absent association being mistaken for an empty one.
+For the established GitHub map layout run the read-only
+[Wayfinder index and hashes](../_shared/evidence-contract.md#wayfinder-index-and-hashes)
+helper on the complete proposed index before declaring completion. On a valid
+result reuse its mechanical checks and hashes for the exact handoff;
+unsupported layouts retain all original manual checks, blocked results stop.
 For an older map without `Decision index`, report that completeness is unknown
 and offer to reconstruct and review the index; do not silently declare it
 complete or rewrite the old map as a side effect of starting a task.

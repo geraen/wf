@@ -49,6 +49,33 @@ review may pin VERIFY as a separate explicit context input. Results are unchange
 or changed with before/after entries and differing fields. Changed/blocked exits
 2; success exits 0. Neither exit 0 nor unchanged proves semantic verification.
 
+## Wayfinder index and hashes
+
+For the existing GitHub layout (`Decision → Issues` and `Issue → Decisions`)
+run the read-only evidence helper against the exact hub and map:
+
+```
+wayfinder-check --root HUB --map .wf/wayfinders/SLUG/MAP.md --backend github
+wayfinder-check --root HUB --map .wf/wayfinders/SLUG/MAP.md --backend github --task issue:N
+```
+
+The first validates the complete bidirectional index and hashes all decision
+records; the second also requires the exact selected association and hashes
+only its decision records. Both check the full numbered file inventory, safe
+paths and record readability. The returned `map_sha256` and `decisions` are
+raw SHA-256 values, with decision paths relative to the map directory.
+For an existing handoff add `--expected-map SHA` and one repeatable
+`--expected-decision decisions/FILE.md=SHA` per recorded decision; missing
+or differing paths/hashes block. Do not omit prior hash evidence for a resume.
+
+A valid result proves only these mechanical checks, not scope, meaning of a
+decision, origin identity, task state, dependency satisfaction or consent.
+Read the exact map and relevant records for those judgments. A blocked result
+must stop; do not retry it with a different backend or guessed identity.
+An unsupported layout retains the existing full manual index/handoff checks
+(no pass/permission from the helper); older missing/interrupted evidence is
+not an excuse to bypass the original gates. No new map format is required.
+
 ## GitHub issue observations
 
 For a GitHub backend, bind source snapshots to separate live issue and dependency
