@@ -20,3 +20,5 @@ permissions and scope checks pass.
 | Old PR, unknown provenance, fork, changed SHA, or no atomic conditional deletion | Keep the branch and report the reason. |
 | External GraphQL boundary mock invents a successful empty result for an actual error response | Check the protocol/endpoint contract independently, model relevant error semantics, and distinguish an unverified guess from proven integration. |
 | Pure behavior test with no external interface | Retain the existing public-seam red/green check; no external evidence or network call needed. |
+| Repeated mechanical failure already has an applicable check, but the phase never executes it | Propose wiring the existing check with a reproducible negative case rather than a second checker or more instructions. |
+| Failure is a semantic judgment or the proposed deterministic generator erases independent evidence | Retain independent decision/review; do not automate unless equivalence and value are demonstrated. |
