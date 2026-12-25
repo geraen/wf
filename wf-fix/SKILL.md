@@ -41,7 +41,14 @@ Read `../_shared/test-seam-contract.md` and redact secrets. First attempt one
 fast, deterministic, agent-runnable command that exercises the reported symptom
 and can go red. If available, run and minimize it, then rank falsifiable
 hypotheses and run discriminating probes. Hand the minimized loop and evidence
-to the fix.
+to the fix. When minimization changes the reproducer, retain the original
+scenario and also run it after the regression check passes; reuse the same
+result if the checks are identical. An original symptom that still reproduces
+is a failed fix. Record the outcome or concrete limitation in VERIFY.md. For performance bugs capture a baseline before edits and compare
+under comparable inputs and conditions; without one, do not claim measured
+improvement. If temporary diagnostic instrumentation is necessary, use a
+distinct task-specific marker and verify removal of only its own inserts and
+scratch files before final verification, preserving existing cleanup ownership.
 
 If no suitable loop can be built, record attempts and the limitation in the
 existing active `TASKS.md` (and carry it to `VERIFY.md` when written). Form only
