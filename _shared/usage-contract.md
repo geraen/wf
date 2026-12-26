@@ -48,10 +48,24 @@ reprocessing the same events does not append usage. Existing artifacts and
 archives are not enumerated. Only the exact run's session IDs and date-bounded
 metadata needed to find child sessions are consulted; no prompts, tool output
 or response text is written to the accounting files. Native boundaries use
-the exact helper output echoed in Codex's transcript, because a code-mode
-environment's tool-call ID can be stale. If the output/checkpoint is not unique,
-the stage attribution is unavailable or partial. Counters not assignable to a
-single stage in the associated turn window appear as unattributed overhead.
+the exact helper output echoed in Codex's transcript. A tool-call ID alone
+cannot establish a checkpoint. If the output/checkpoint is missing or ambiguous,
+the stage attribution is unavailable or partial. The helper marker may appear
+directly in the tool output or in stdout inside a successful command-result
+envelope, as observed on Codex CLI 0.180.0-alpha.5.1.
+
+For a linked child, each turn with a recorded start and terminal event must fit
+inside exactly one measured stage attempt and touch no competing attempt.
+A reused child can contribute separate increments to several attempts.
+Work that crosses or overlaps attempts, or lacks enough turn metadata to
+establish a single owner, stays unattributed and partial. A turn that starts
+inside a measured attempt can contribute unattributed increments after the
+boundary while that same turn continues. Earlier unrelated child work supplies
+the cumulative baseline only. An open process attempt measures at most its
+first observed parent turn. When a missing final child sample leaves a
+cumulative increment spanning two turns without a common proved stage, the
+increment stays unattributed.
+
 The last collect before archival is a snapshot; subsequent work after that
 snapshot is not included. Do not report the snapshot as a guaranteed full total.
 
@@ -61,9 +75,21 @@ provided, observed runtime model/effort from turn_context, and separate
 provider response model/start-context fields (null when unobserved).
 Model changes remain explicit; totals across them are not attributed to one
 model. Partial counters survive interruption, resets or unavailable data;
-a genuine zero counter reset starts a new epoch, unproved decreases are partial. Previously observed field-level counts survive a deleted or incomplete transcript, including when the total was unavailable; retained bounds are marked.
-Confirmed per-thread independence was checked for Codex CLI 0.144.1.
-For other versions do not assume additivity; retain per-thread data.
+a genuine zero counter reset starts a new epoch, unproved decreases are partial.
+Previously observed field-level counts survive a deleted or incomplete
+transcript, including when the total was unavailable. With unchanged markers
+and exclusive ownership, a truncated child transcript retains its measured
+bounds as partial, even when entire previously measured turns are missing.
+The surviving prefix counts once.
+Per-thread independence is verified for Codex CLI 0.144.1 and the exact build
+0.180.0-alpha.5.1. For the alpha build, the smoke and interrupted same-session
+retry pilots matched collector increments against raw rollout counter deltas,
+per-thread SSE `response.completed` counts from `log_only`, and the CLI's
+cumulative parent usage where reported. In the interrupted attempt the parent
+contributed 59,039 and the two children contributed 41,729 and 20,871 total
+tokens. The resumed parent added 40,022, reaching 99,061 in the CLI. The native
+reuse pilot split one child's cumulative 102,887 into 39,710 for review and
+63,177 for verify. Other builds retain per-thread data with additivity unconfirmed.
 The reported sums are confirmed observed counts, not billing or subscription
 quota. Before broader rollout check the installed version and actual phase
 marker output mapping. The overhead of collecting itself may be outside the

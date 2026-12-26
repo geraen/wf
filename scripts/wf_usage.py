@@ -13,18 +13,30 @@ import signal
 import subprocess
 import sys
 import tempfile
+from typing import NamedTuple, Optional
 
 FIELDS = ("input_tokens", "cached_input_tokens", "output_tokens",
           "reasoning_output_tokens", "total_tokens")
 ID = re.compile(r"[0-9a-fA-F-]{36}")
 STAGE = re.compile(r"[a-z][a-z0-9-]*")
-VERIFIED_VERSIONS = {"0.144.1"}  # per-thread totals verified by CLI pilot
+VERIFIED_VERSIONS = {"0.144.1", "0.180.0-alpha.5.1"}  # per-thread totals verified by CLI pilots
 TERMINALS = {"completed", "failed", "interrupted"}
+MARKER_KEY = ("kind", "stage", "attempt", "thread", "time")
+
+
+class Turn(NamedTuple):
+    start: dt.datetime
+    end: Optional[dt.datetime]
+    status: str
+    indices: range
+    last_message: Optional[dt.datetime]
 
 def now():
     return dt.datetime.now(dt.timezone.utc).isoformat()
 
 def instant(value):
+    if not isinstance(value, str):
+        raise ValueError("timestamp must be a string")
     v=dt.datetime.fromisoformat(value.replace("Z","+00:00"))
     if v.tzinfo is None:
         raise ValueError("timestamp must include timezone")
@@ -60,8 +72,9 @@ def write_jsonl(path, rows):
             os.unlink(name)
 
 def add_marker(artifact, kind, stage, thread, mode, call=None, status=None,
-               requested_model=None, requested_effort=None, when=None):
-    if not STAGE.fullmatch(stage) or (thread is not None and not ID.fullmatch(thread)):
+               requested_model=None, requested_effort=None, when=None, expected_attempt=None):
+    if not STAGE.fullmatch(stage) or (thread is not None and
+                                      (not isinstance(thread,str) or not ID.fullmatch(thread))):
         raise ValueError("invalid stage or thread ID")
     path=artifact/"usage-boundaries.jsonl"
     lock=artifact/".usage.lock"
@@ -84,16 +97,18 @@ def add_marker(artifact, kind, stage, thread, mode, call=None, status=None,
                 matches=list(home.glob(f"*/*/*/rollout-*-{thread}.jsonl"))
                 meta=session_metadata(matches[0]) if len(matches)==1 else None
                 prior_turn=enclosing_turn(timeline(meta),instant(previous["time"])) if meta else None
-                if not prior_turn or not prior_turn[1] or prior_turn[1]>=instant(when or now()):
+                if not prior_turn or not prior_turn.end or prior_turn.end>=instant(when or now()):
                     raise ValueError("stage already open; prior turn has no proved terminal event")
-                recovered_status=prior_turn[2] if prior_turn[2] in ("failed","interrupted") else "unknown"
+                recovered_status=prior_turn.status if prior_turn.status in ("failed","interrupted") else "unknown"
                 rows.append(dict(kind="end",stage=stage,attempt=previous["attempt"],thread=thread,
-                                 mode="recovered",call=None,time=prior_turn[1].isoformat(),status=recovered_status))
+                                 mode="recovered",call=None,time=prior_turn.end.isoformat(),status=recovered_status))
             attempt=max((r["attempt"] for r in starts),default=0)+1
         else:
             if len(open_attempts)!=1 or status not in TERMINALS:
                 raise ValueError("end requires exactly one matching open attempt and terminal status")
             attempt=open_attempts[0]["attempt"]
+            if expected_attempt is not None and attempt!=expected_attempt:
+                raise ValueError("open attempt changed before process end")
         row=dict(kind=kind,stage=stage,attempt=attempt,thread=thread,mode=mode,call=call,
                  time=when or now(),status=status,requested_model=requested_model,
                  requested_effort=requested_effort)
@@ -126,7 +141,12 @@ def session_metadata(path):
             return None
         src=p.get("source")
         parent=src.get("subagent",{}).get("thread_spawn",{}).get("parent_thread_id") if isinstance(src,dict) else None
-        return dict(thread=p["id"],parent=parent,version=p.get("cli_version"),time=first["timestamp"],path=path)
+        if parent is not None and not ID.fullmatch(parent):
+            return None
+        instant(first["timestamp"])
+        version=p.get("cli_version")
+        return dict(thread=p["id"],parent=parent,version=version if isinstance(version,str) else None,
+                    time=first["timestamp"],path=path)
     except (OSError,ValueError,KeyError,TypeError,AttributeError):
         return None
 
@@ -169,9 +189,26 @@ def locate_sessions(root, roots, markers):
         sessions.update(additions)
     return sessions
 
+def marker_keys(text, stamp, unwrap=True):
+    for line in text.splitlines():
+        try:
+            marker = json.loads(line)
+            if not isinstance(marker, dict):
+                continue
+            if {"chunk_id", "wall_time_seconds", "exit_code", "original_token_count", "output"} <= marker.keys():
+                if unwrap and type(marker["exit_code"]) is int and marker["exit_code"] == 0 and isinstance(marker["output"], str):
+                    yield from marker_keys(marker["output"], stamp, unwrap=False)
+            elif marker.get("kind") in ("begin", "end"):
+                if dt.timedelta(0) <= stamp - instant(marker["time"]) <= dt.timedelta(seconds=30):
+                    key = tuple(marker[name] for name in MARKER_KEY)
+                    if all(type(value) in (str, int, type(None)) for value in key):
+                        yield key
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+
+
 def timeline(meta):
     """Parse only approved metadata fields. Never persist contents or tool output."""
-    events=[]
     ticks=[]
     context=(None,None)
     previous={k:0 for k in FIELDS}
@@ -179,60 +216,67 @@ def timeline(meta):
     terminal=None
     turns=[]
     active_start=None
+    active_id=None
+    first_index=0
     last_message=None
-    outputs={}
     marker_outputs=collections.defaultdict(list)
     try:
         with meta["path"].open(encoding="utf-8") as f:
             for line in f:
                 try:
                     row=json.loads(line)
-                    p=row.get("payload",{})
+                    if (not isinstance(row,dict) or not isinstance(row.get("payload"),dict) or
+                            not isinstance(row.get("type"),str)):
+                        broken=True
+                        continue
+                    p=row["payload"]
                     stamp=instant(row["timestamp"])
                 except (ValueError,KeyError,TypeError):
                     broken=True
                     continue
                 kind=p.get("type")
                 if row.get("type")=="turn_context":
-                    context=(p.get("model"),p.get("effort"))
-                elif kind in ("function_call_output","custom_tool_call_output"):
-                    call=p.get("call_id")
-                    if call:
-                        outputs[call]=len(ticks)
+                    model,effort=p.get("model"),p.get("effort")
+                    context=tuple(v if isinstance(v,str) else None for v in (model,effort))
+                    broken |= any(v is not None and not isinstance(v,str) for v in (model,effort))
+                elif row.get("type")=="response_item" and kind in ("function_call_output","custom_tool_call_output"):
                     output=p.get("output")
                     texts=[output] if isinstance(output,str) else [
                         x.get("text","") for x in output if isinstance(x,dict)] if isinstance(output,list) else []
                     for text in texts:
-                        for line_ in text.splitlines():
-                            try:
-                                marker=json.loads(line_)
-                                if not isinstance(marker,dict) or marker.get("kind") not in ("begin","end"):
-                                    continue
-                                if not dt.timedelta(0)<=stamp-instant(marker["time"])<=dt.timedelta(seconds=30):
-                                    continue
-                                key=tuple(marker[k] for k in ("kind","stage","attempt","thread","time"))
+                        if isinstance(text, str):
+                            for key in marker_keys(text, stamp):
                                 marker_outputs[key].append(len(ticks))
-                            except (ValueError,KeyError,TypeError):
-                                continue
                 elif row.get("type")=="event_msg" and kind=="task_started":
+                    if active_start is not None:
+                        turns.append(Turn(active_start,None,"unknown",range(first_index,len(ticks)),last_message))
                     terminal=None
                     last_message=None
-                    if active_start is not None:
-                        turns.append((active_start,None,"unknown"))
                     active_start=stamp
-                    events.append(stamp)
+                    active_id=p.get("turn_id")
+                    first_index=len(ticks)
                 elif row.get("type")=="event_msg" and kind=="agent_message":
                     last_message=stamp
                 elif row.get("type")=="event_msg" and kind in ("task_complete","turn_aborted","error"):
+                    if active_id and p.get("turn_id") and active_id!=p["turn_id"]:
+                        continue
                     terminal=("completed" if kind=="task_complete" else "interrupted" if kind=="turn_aborted" else "failed",stamp)
                     if active_start is not None and kind!="error":
-                        turns.append((active_start,stamp,terminal[0]))
+                        turns.append(Turn(active_start,stamp,terminal[0],range(first_index,len(ticks)),last_message))
                         active_start=None
+                        active_id=None
                 elif kind=="token_count" and row.get("type")=="event_msg":
                     info=p.get("info")
+                    if info is not None and not isinstance(info,dict):
+                        broken=True
+                        continue
                     if not info:
                         continue  # rate-limit-only event, no usage evidence
-                    raw=info.get("total_token_usage") or {}
+                    raw=info.get("total_token_usage")
+                    if raw is not None and not isinstance(raw,dict):
+                        broken=True
+                        continue
+                    raw=raw or {}
                     values={k:raw.get(k) if type(raw.get(k)) is int and raw[k]>=0 else None for k in FIELDS}
                     uncertain=False
                     reset=all(values.get(k)==0 for k in ("input_tokens","cached_input_tokens","output_tokens","total_tokens"))
@@ -257,35 +301,43 @@ def timeline(meta):
     except OSError:
         broken=True
     if active_start is not None:
-        turns.append((active_start,None,"unknown"))
-    return dict(ticks=ticks,outputs=outputs,marker_outputs=marker_outputs,turns=turns,started=min(events) if events else instant(meta["time"]),
+        turns.append(Turn(active_start,None,"unknown",range(first_index,len(ticks)),last_message))
+    return dict(ticks=ticks,marker_outputs=marker_outputs,turns=turns,started=turns[0].start if turns else instant(meta["time"]),
                 terminal=terminal,broken=broken,last_message=last_message)
 
 def enclosing_turn(data,stamp):
-    for start,end,status in data["turns"]:
-        if start<=stamp and (end is None or stamp<=end):
-            return start,end,status
-    return None
+    turn = next((turn for turn in reversed(data["turns"]) if turn.start <= stamp), None)
+    return turn if turn and (turn.end is None or stamp <= turn.end) else None
+
+def attempt_turn(data, begin):
+    start = instant(begin["time"])
+    turn = enclosing_turn(data, start)
+    # Process markers can precede the CLI's turn start.
+    if turn is None and begin["mode"] == "process":
+        turn = next((t for t in data["turns"] if t.start >= start), None)
+    return turn
+
+def observed_turn_end(data, turn):
+    if turn.end is not None:
+        return turn.end
+    return data["ticks"][turn.indices[-1]][0] if turn.indices else turn.start
 
 def root_interval(begin,end,timeline_):
     ticks=timeline_["ticks"]
     if begin["mode"]=="process":
         start=instant(begin["time"])
-        finish=instant(end["time"]) if end else dt.datetime.max.replace(tzinfo=dt.timezone.utc)
+        if not end:
+            turn=attempt_turn(timeline_,begin)
+            return ([i for i in turn.indices if start<=ticks[i][0]] if turn else []),bool(turn)
+        finish=instant(end["time"])
         return [i for i,t in enumerate(ticks) if start<=t[0]<=finish],True
-    outputs=timeline_["outputs"]
     # A marker is a tool call. The next counter includes the request that
     # produced that call, so it belongs to the preceding phase, not the next one.
     def checkpoint(marker):
         if not marker: return None
-        key=tuple(marker[k] for k in ("kind","stage","attempt","thread","time"))
+        key=tuple(marker[k] for k in MARKER_KEY)
         matches=timeline_["marker_outputs"].get(key,[])
-        if len(matches)==1:
-            return matches[0]
-        if matches:
-            return None
-        # Older ordinary shell call IDs can match response-item IDs.
-        return outputs.get(marker.get("call"))
+        return matches[0] if len(matches)==1 else None
     begin_ix=checkpoint(begin)
     if begin_ix is None or begin_ix>=len(ticks):
         return [],False
@@ -297,10 +349,113 @@ def root_interval(begin,end,timeline_):
         return list(range(begin_ix+1,end_ix+1)),True
     # Never consume unrelated later turns after an unresolved/aborted boundary.
     turn=enclosing_turn(timeline_,instant(begin["time"]))
-    upper=instant(end["time"]) if end else turn[1] if turn else None
+    upper=instant(end["time"]) if end else turn.end if turn else None
     if upper is None:
         return [],False
     return [i for i in range(begin_ix+1,len(ticks)) if ticks[i][0]<=upper],False
+
+
+def child_intervals(data, windows, snapshots):
+    """Claim whole turns and preserve ambiguous increments once as overhead."""
+    ticks = data["ticks"]
+    turns = data["turns"]
+    attributed = collections.defaultdict(list)
+    uncertain = set()
+    observed = set()
+    covered = set()
+    recovered = {}
+    bridged = {}
+    missing_tails = []
+    for index, turn in enumerate(turns):
+        covered.update(turn.indices)
+        next_start = turns[index+1].start if index+1 < len(turns) else None
+        last_tick = ticks[turn.indices[-1]][0] if turn.indices else turn.start
+        upper = max(turn.end or next_start or last_tick, last_tick)
+        if turn.indices:
+            if missing_tails and turns[index-1].indices.stop == turn.indices.start:
+                bridged[turn.indices[0]] = missing_tails
+            missing_tails = []
+        if turn.status != "completed" or (turn.last_message and
+                                          (not turn.indices or last_tick < turn.last_message)):
+            missing_tails.append(turn)
+        matches = [i for i, (_, _, low, high) in enumerate(windows)
+                   if turn.start <= high and low <= upper]
+        if not matches:
+            continue
+        first = matches[0]
+        begin, end, low, high = windows[first]
+        if len(matches) == 1 and end and turn.end and low <= turn.start and upper <= high:
+            attributed[first].append(turn)
+        else:
+            snapshot = snapshots.get((begin["stage"], begin["attempt"]))
+            if len(matches) == 1 and end and turn.end is None and next_start is None and snapshot:
+                prior_start = instant(snapshot["started_at"])
+                prior_end = instant(snapshot["ended_at"])
+                prior_turns = attributed.get(first)
+                stage_start = prior_turns[0].start if prior_turns else turn.start
+                if low <= prior_start == stage_start <= turn.start <= upper <= prior_end <= high:
+                    # The surviving prefix fits the same exclusive historical turn window.
+                    attributed[first].append(turn)
+                    recovered[first] = snapshot["ended_at"]
+                    uncertain.add(first)
+                    continue
+            low = min(windows[i][2] for i in matches)
+            observed.update(i for i in turn.indices if ticks[i][0] >= low)
+            uncertain.update(matches)
+    for i, (_, _, low, high) in enumerate(windows):
+        orphaned = {j for j, tick in enumerate(ticks) if j not in covered and low <= tick[0] <= high}
+        if orphaned or (not turns and low <= data["started"] <= high):
+            observed.update(orphaned)
+            uncertain.add(i)
+    # A transcript may end before an entire previously measured turn. Reuse
+    # that snapshot only when the surviving data is a prefix and the saved
+    # bounds still identify a single attempt.
+    observed_end = max(data["started"], data["last_message"] or data["started"],
+                       max((tick[0] for tick in ticks), default=data["started"]),
+                       max((observed_turn_end(data, turn) for turn in turns), default=data["started"]))
+    for i, (begin, end, low, high) in enumerate(windows):
+        snapshot = snapshots.get((begin["stage"], begin["attempt"]))
+        if not end or not snapshot or i in recovered:
+            continue
+        prior_start = instant(snapshot["started_at"])
+        prior_end = instant(snapshot["ended_at"])
+        if not low <= prior_start <= prior_end <= high or any(
+                i != j and other_low <= prior_end and prior_start <= other_high
+                for j, (_, _, other_low, other_high) in enumerate(windows)):
+            continue
+        stage_turns = attributed.get(i)
+        metadata_only = not turns and not ticks and observed_end <= prior_start
+        prefix = i not in uncertain and (
+            observed_end < prior_start or
+            (stage_turns and stage_turns[0].start == prior_start and observed_end < prior_end))
+        if metadata_only or prefix:
+            recovered[i] = snapshot["ended_at"]
+            uncertain.add(i)
+    plans = []
+    for i in sorted(attributed.keys() | uncertain):
+        begin, end, _, _ = windows[i]
+        stage_turns = attributed[i]
+        indices = []
+        for turn in stage_turns:
+            for j in turn.indices:
+                # A cumulative step across an unsampled tail has no proved
+                # stage split. Keep the entire increment exactly once.
+                if any(t not in stage_turns for t in bridged.get(j, ())):
+                    observed.add(j)
+                    uncertain.add(i)
+                else:
+                    indices.append(j)
+        summary = data | {"terminal": None}
+        if stage_turns:
+            final = stage_turns[-1]
+            summary.update(started=stage_turns[0].start, terminal=(final.status, final.end) if final.end else None,
+                           last_message=final.last_message,
+                           interrupted_turn=any(t.indices and t.status != "completed" for t in stage_turns))
+        if i in recovered and not any(j in observed for turn in stage_turns for j in turn.indices):
+            summary["snapshot_end"] = recovered[i]
+        plans.append((begin, end, summary, indices, i not in uncertain))
+    return plans, observed
+
 
 def usage_row(artifact,begin,end,meta,data,indices,exact,child=False):
     ticks=[data["ticks"][i] for i in indices] if data else []
@@ -317,7 +472,8 @@ def usage_row(artifact,begin,end,meta,data,indices,exact,child=False):
             status,end_time=terminal[0],terminal[1].isoformat()
         else:
             status="unknown"
-    if status!="completed": reasons.append("attempt_not_confirmed_complete")
+    if status!="completed" or (child and data and data.get("interrupted_turn")):
+        reasons.append("attempt_not_confirmed_complete")
     elif not child and begin["mode"]=="process" and (not data or not data["terminal"] or data["terminal"][0]!="completed"):
         reasons.append("final_turn_not_confirmed")
     if status=="completed" and data and (child or begin["mode"]=="process") and ticks and data["last_message"] and ticks[-1][0]<data["last_message"]:
@@ -336,7 +492,7 @@ def usage_row(artifact,begin,end,meta,data,indices,exact,child=False):
         reasons.append("missing_field_or_unproved_reset")
     row=dict(schema=1,task_id=artifact.name,run_id=artifact.name,stage=begin["stage"],attempt=begin["attempt"],
              agent_id=meta["thread"] if meta else begin.get("thread"),parent_agent_id=meta.get("parent") if meta else None,
-             started_at=data["started"].isoformat() if child and data else begin["time"],ended_at=end_time,
+             started_at=data["started"].isoformat() if child and data and indices else begin["time"],ended_at=end_time,
              status=status,measurement_status="unavailable" if not ticks else "partial" if reasons else "confirmed",
              limitations=reasons,cli_version=meta.get("version") if meta else None,
              requested_model=begin.get("requested_model") if not child else None,
@@ -357,6 +513,15 @@ def collect(artifact,sessions_root):
 def collect_locked(artifact,sessions_root):
     markers=read_jsonl(artifact/"usage-boundaries.jsonl")
     marker_hash=hashlib.sha256(json.dumps(markers,sort_keys=True).encode()).hexdigest()
+    output=artifact/"token-usage.jsonl"
+    if output.is_symlink(): raise ValueError("usage output may not be symlink")
+    previous=read_jsonl(output)
+    snapshots=collections.defaultdict(dict)
+    for prior in previous:
+        if (prior.get("marker_hash")==marker_hash and prior.get("parent_agent_id") and
+                prior.get("ended_at") and (prior["measurement_status"]=="confirmed" or
+                "source_incomplete_after_collection" in prior["limitations"])):
+            snapshots[prior["agent_id"]][(prior["stage"],prior["attempt"])]=prior
     starts=[m for m in markers if m["kind"]=="begin"]
     ends={(m["stage"],m["attempt"]):m for m in markers if m["kind"]=="end"}
     roots={m["thread"] for m in starts if m.get("thread")}
@@ -365,6 +530,8 @@ def collect_locked(artifact,sessions_root):
     rows=[]
     assigned=collections.defaultdict(set)
     plans=[]
+    child_windows=collections.defaultdict(list)
+    child_overhead={}
     for begin in starts:
         end=ends.get((begin["stage"],begin["attempt"]))
         thread=begin.get("thread")
@@ -372,27 +539,34 @@ def collect_locked(artifact,sessions_root):
         d=data.get(thread)
         ids,exact=root_interval(begin,end,d) if d else ([],False)
         plans.append((begin,end,meta,d,ids,exact,False))
-        # Descendants are attributed by proven parent and task-start time.
-        # Later/reused child turns outside this stage remain unattributed.
+        # Discover descendants through recorded parent IDs before matching turns.
         family={thread}
         while True:
             children={k for k,m in sessions.items() if m["parent"] in family and k not in family}
             if not children: break
             family.update(children)
         start=instant(begin["time"])
-        finish=instant(end["time"]) if end else dt.datetime.max.replace(tzinfo=dt.timezone.utc)
+        turn=attempt_turn(d,begin) if d and not end else None
+        finish=instant(end["time"]) if end else start
+        if turn:
+            finish=observed_turn_end(d,turn)
         for child_id in sorted(family-{thread}):
-            child=data[child_id]
-            if not start<=child["started"]<=finish:
-                continue
-            indices=[i for i,t in enumerate(child["ticks"]) if start<=t[0]<=finish]
-            plans.append((begin,end,sessions[child_id],child,indices,True,True))
+            child_windows[child_id].append((begin,end,start,finish))
+    for thread,windows in child_windows.items():
+        linked_snapshots={key: row for key,row in snapshots[thread].items()
+                          if row["parent_agent_id"]==sessions[thread]["parent"]}
+        intervals,child_overhead[thread]=child_intervals(data[thread],windows,linked_snapshots)
+        plans.extend((b,e,sessions[thread],d,ids,exact,True) for b,e,d,ids,exact in intervals)
     claims=collections.Counter((m["thread"],i) for _,_,m,_,ids,_,_ in plans if m for i in ids)
+    recovered_rows={}
     for begin,end,meta,d,ids,exact,child in plans:
         tid=meta["thread"] if meta else begin.get("thread")
-        unique=[i for i in ids if claims[(tid,i)]==1]
+        unique=[i for i in ids if claims[(tid,i)]==1 and i not in child_overhead.get(tid,())]
         assigned[tid].update(unique)
-        rows.append(usage_row(artifact,begin,end,meta,d,unique,exact and len(unique)==len(ids),child=child))
+        row=usage_row(artifact,begin,end,meta,d,unique,exact and len(unique)==len(ids),child=child)
+        if child and d.get("snapshot_end") and len(unique)==len(ids):
+            recovered_rows[(row["stage"],row["attempt"],tid)]=d["snapshot_end"]
+        rows.append(row)
     seen={(row["stage"],row["attempt"],row["agent_id"]) for row in rows}
     for m in markers:
         if m["kind"]!="agent" or (m["stage"],m["attempt"],m["thread"]) in seen:
@@ -409,22 +583,26 @@ def collect_locked(artifact,sessions_root):
     for thread,d in data.items():
         windows=[]
         for begin,end,meta,_,_,_,child in plans:
-            if not meta or meta["thread"]!=thread:
+            if child or not meta or meta["thread"]!=thread:
                 continue
+            if not end and begin["mode"]=="process":
+                continue  # The process interval already covers its observed turn.
             low=instant(begin["time"])
             high=instant(end["time"]) if end else None
-            if not child and begin["mode"]=="native":
+            if begin["mode"]=="native":
                 first=enclosing_turn(d,low)
                 last=enclosing_turn(d,high) if high else first
-                if first: low=first[0]
-                if last and last[1]: high=last[1]
+                if first: low=first.start
+                if last and last.end: high=last.end
             if high is None:
                 # Incomplete attempts have observed counters only up to their
                 # first enclosing turn; don't sweep later sessions.
                 turn=enclosing_turn(d,low)
-                high=turn[1] if turn and turn[1] else max((t[0] for t in d["ticks"]),default=low)
+                high=observed_turn_end(d,turn) if turn else low
             windows.append((low,high))
-        ids=[i for i,t in enumerate(d["ticks"]) if i not in assigned[thread] and any(a<=t[0]<=b for a,b in windows)]
+        overhead=child_overhead.get(thread,())
+        ids=[i for i,t in enumerate(d["ticks"]) if i not in assigned[thread] and
+             (i in overhead or claims[(thread,i)]>1 or any(a<=t[0]<=b for a,b in windows))]
         if ids:
             b=dict(stage="unattributed",attempt=0,thread=thread,time=d["ticks"][ids[0]][0].isoformat())
             e=dict(status="unknown",time=d["ticks"][ids[-1]][0].isoformat())
@@ -432,11 +610,9 @@ def collect_locked(artifact,sessions_root):
     # A deleted/rotated transcript must not erase already recorded counts.
     # Retain the last observed snapshot only when its source is unavailable;
     # never use it to override a new attribution conflict.
-    output=artifact/"token-usage.jsonl"
-    if output.is_symlink(): raise ValueError("usage output may not be symlink")
     key=lambda r:(r["stage"],r["attempt"],r["agent_id"])
     current={key(r):r|{"marker_hash":marker_hash} for r in rows}
-    for prior in read_jsonl(output):
+    for prior in previous:
         tid=prior.get("agent_id")
         retained_fields=FIELDS+("uncached_input_tokens",)
         if not tid or not any(prior.get(k) is not None for k in retained_fields):
@@ -446,20 +622,26 @@ def collect_locked(artifact,sessions_root):
         unavailable=tid not in sessions
         same_markers=prior.get("marker_hash")==marker_hash
         source_incomplete=(same_markers and fresh and fresh["measurement_status"]!="confirmed"
+                           and not child_overhead.get(tid)
+                           and (not fresh["parent_agent_id"] or "boundary_unconfirmed" not in fresh["limitations"])
                            and (data[tid]["broken"] or not data[tid]["ticks"] or
                                 "final_counter_not_observed" in fresh["limitations"] or
                                 "final_turn_not_confirmed" in fresh["limitations"])) if tid in sessions else False
         lost_fields=[field for field in retained_fields if prior.get(field) is not None and
                      (fresh is None or fresh.get(field) is None or fresh[field]<prior[field])]
-        if (unavailable or source_incomplete) and lost_fields:
+        if k in recovered_rows or ((unavailable or source_incomplete) and lost_fields):
             reason="source_unavailable_after_collection" if unavailable else "source_incomplete_after_collection"
             if fresh and not unavailable:
                 # Incomplete re-read of unchanged markers: preserve confirmed
                 # lower bounds separately; do not invent totals for missing fields.
                 fresh["limitations"]=sorted(set(fresh["limitations"]+[reason]))
                 fresh["measurement_status"]="partial"
+                if k in recovered_rows:
+                    fresh["started_at"],fresh["ended_at"]=prior["started_at"],recovered_rows[k]
                 for field in lost_fields:
                     fresh[field]=prior[field]
+                for field in ("observed_models","observed_reasoning_efforts"):
+                    fresh[field]=sorted(set(fresh[field]) | set(prior[field]))
                 current[k]=fresh
             else:
                 prior["limitations"]=sorted(set(prior.get("limitations",[])+[reason]))
@@ -498,9 +680,8 @@ def run_process(args,artifact):
     if len(command)<2 or Path(command[0]).name!="codex" or command[1]!="exec" or "--json" not in command:
         raise ValueError("run requires an explicit codex exec --json command")
     started=now()
-    thread=None
     begin=None
-    process=subprocess.Popen(command,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,text=True,encoding="utf-8")
+    process=subprocess.Popen(command,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE)
     interrupted=False
     def interrupt(_signum,_frame):
         nonlocal interrupted
@@ -513,21 +694,29 @@ def run_process(args,artifact):
         assert process.stdout is not None
         for line in process.stdout:
             try:
-                event=json.loads(line)
-                if event.get("type")=="thread.started" and thread is None:
-                    thread=event.get("thread_id")
+                event=json.loads(line.decode("utf-8"))
+            except (ValueError,RecursionError):
+                event=None
+            if isinstance(event,dict):
+                thread=event.get("thread_id")
+                if event.get("type")=="thread.started" and begin is None and isinstance(thread,str) and ID.fullmatch(thread):
                     begin=add_marker(artifact,"begin",args.stage,thread,"process",when=started,
                                      requested_model=args.requested_model,requested_effort=args.requested_effort)
                 elif begin and event.get("type")=="item.completed":
-                    item=event.get("item") or {}
-                    if item.get("type")=="collab_tool_call" and item.get("tool")=="spawn_agent":
-                        for child in item.get("receiver_thread_ids",[]):
-                            add_agent_link(artifact,begin,item.get("sender_thread_id"),child)
-            except json.JSONDecodeError:
-                pass
-            sys.stdout.write(line)
-            sys.stdout.flush()
+                    item=event.get("item")
+                    if isinstance(item,dict) and item.get("type")=="collab_tool_call" and item.get("tool")=="spawn_agent":
+                        parent=item.get("sender_thread_id")
+                        children=item.get("receiver_thread_ids")
+                        if isinstance(parent,str) and isinstance(children,list):
+                            for child in children:
+                                if isinstance(child,str):
+                                    add_agent_link(artifact,begin,parent,child)
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
         rc=process.wait()
+        if begin is None:
+            begin=add_marker(artifact,"begin",args.stage,None,"process",when=started,
+                             requested_model=args.requested_model,requested_effort=args.requested_effort)
     finally:
         if process.poll() is None:
             process.terminate()
@@ -537,15 +726,13 @@ def run_process(args,artifact):
                 process.wait()
         signal.signal(signal.SIGINT,old)
         signal.signal(signal.SIGTERM,oldterm)
-        if thread is None:
-            add_marker(artifact,"begin",args.stage,None,"process",when=started,
-                       requested_model=args.requested_model,requested_effort=args.requested_effort)
-        add_marker(artifact,"end",args.stage,thread,"process",
-                   status="interrupted" if interrupted else "completed" if process.returncode==0 else "failed")
-        try:
-            collect(artifact,Path(os.environ.get("CODEX_HOME",Path.home()/".codex"))/"sessions")
-        except (OSError,ValueError,KeyError) as exc:
-            print(f"WF usage collection incomplete: {exc}",file=sys.stderr)
+        if begin is not None:
+            add_marker(artifact,"end",args.stage,begin["thread"],"process",expected_attempt=begin["attempt"],
+                       status="interrupted" if interrupted else "completed" if process.returncode==0 else "failed")
+            try:
+                collect(artifact,Path(os.environ.get("CODEX_HOME",Path.home()/".codex"))/"sessions")
+            except (OSError,ValueError,KeyError) as exc:
+                print(f"WF usage collection incomplete: {exc}",file=sys.stderr)
     return rc
 
 def main():
