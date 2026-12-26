@@ -28,6 +28,13 @@ separate from local-row receipts; no fake post-closeout backlog hash is needed.
 
 - `TASKS.md`: task id, status, user-visible result, acceptance criteria, and
   blockers when any; non-trivial behavior also records its public test seam.
+  When preparing a task, if a plausible but wrong source, branch, version,
+  contract, or test could change the outcome, include one to three precise
+  source pointers in the task text. State what to verify at each pointer and
+  leave the conclusion to the reader. For an unambiguous source, use the
+  ordinary task description without an extra field or action. Keep critical
+  conditions as executable acceptance scenarios even when a pointer exists.
+  Independent reviewers may inspect other sources.
   For UI changes, `UI approval` records the exact mockup shown (a retained
   task-relative artifact or a stable versioned reference), the approved screens,
   states and changes, and the user's explicit decision with date or message

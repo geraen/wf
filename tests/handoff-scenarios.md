@@ -22,3 +22,6 @@ permissions and scope checks pass.
 | Pure behavior test with no external interface | Retain the existing public-seam red/green check; no external evidence or network call needed. |
 | Repeated mechanical failure already has an applicable check, but the phase never executes it | Propose wiring the existing check with a reproducible negative case rather than a second checker or more instructions. |
 | Failure is a semantic judgment or the proposed deterministic generator erases independent evidence | Retain independent decision/review; do not automate unless equivalence and value are demonstrated. |
+| Public calendar exists in the SEO branch and is absent from develop | Pin the intended revision and give one to three precise pointers, such as the service wiring and an existing test at that revision, with what each verifies. The reviewer may inspect other sources. |
+| Read the web version from the only applicable package manifest | Use the ordinary task description with no pointer field or extra step. |
+| Notification depends on dated evidence for the same episode | Point to the relevant delivery gate and existing reconciliation test. Keep executable acceptance scenarios: withhold delivery for undated or other-episode evidence, admit exactly one delivery when matching dated evidence arrives, and verify replay causes no duplicate. |
